@@ -11,7 +11,7 @@ pnpm workspace, **Vite + Express**, NOT Next.js.
 - `backend/` — Express + Socket.io + TypeScript. Dev on :4000. Socket handlers live in
   `src/index.ts`; game logic in `src/rooms/`.
 - Production is a single service: the backend serves the built frontend and Socket.io on
-  the same origin. Deploy (Dockerfile, Railway, env vars) is documented in `README.md`.
+  the same origin. Deploy (Dockerfile, `render.yaml`, env vars) is documented in `README.md`.
 
 Sources of truth — read them instead of keeping a copy here:
 

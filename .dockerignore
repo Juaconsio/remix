@@ -9,6 +9,3 @@ backend/dev-rooms.json
 **/.env
 *.md
 docker-compose*.yml
-frontend/Dockerfile
-backend/Dockerfile
-frontend/nginx.conf

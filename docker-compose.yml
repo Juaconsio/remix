@@ -1,5 +1,3 @@
-# Build de producción en un solo servicio (mismo modelo que Railway).
-# El backend sirve el frontend compilado y expone Socket.io en el mismo origen.
 #   docker compose up --build   → http://localhost:4000
 services:
   app:
