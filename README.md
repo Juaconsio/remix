@@ -35,16 +35,19 @@ El cliente conecta a `window.location.origin` (no hace falta `VITE_BACKEND_URL`)
 docker compose up --build      # → http://localhost:4000
 ```
 
-### Desplegar en Railway (o Render / Fly.io)
+### Desplegar en Render
 
-1. Conecta el repo en [railway.app](https://railway.app) → *Deploy from GitHub*.
-2. Railway detecta el [`Dockerfile`](./Dockerfile) raíz (config en [`railway.json`](./railway.json),
-   healthcheck en `/health`).
-3. Variables de entorno (Settings → Variables):
-   - `NODE_ENV=production`
-   - `YOUTUBE_API_KEY`, `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` (opcionales)
-   - `PORT` la inyecta Railway automáticamente; el server la respeta.
-4. Deploy. La URL pública sirve front + API + WebSocket juntos.
+1. En [render.com](https://render.com): *New → Blueprint* y elige este repo. Render lee
+   [`render.yaml`](./render.yaml): servicio web gratis desde el [`Dockerfile`](./Dockerfile) raíz,
+   healthcheck en `/health` y deploy automático en cada push a `main`.
+2. Render pide los valores de `YOUTUBE_API_KEY` (necesaria para buscar canciones) y de
+   `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` (opcionales). El resto de las variables
+   está en [`backend/.env.example`](./backend/.env.example); `PORT` la inyecta Render.
+3. La URL pública (`https://remix-….onrender.com`) sirve front + API + WebSocket juntos.
+
+> **Plan gratis:** el servicio se duerme tras 15 min sin tráfico y tarda ~1 min en despertar.
+> Antes de jugar con un grupo, abre la URL un par de minutos antes. Render puede reiniciarlo
+> cuando quiera, y un reinicio borra las salas abiertas.
 
 > **Nota de escala:** el estado de las salas vive en memoria (una sola instancia).
 > Para playtests es suficiente. Para escalar a varias réplicas habría que mover el

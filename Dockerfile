@@ -1,6 +1,4 @@
 # syntax=docker/dockerfile:1
-# Imagen única: el backend Express/Socket.io sirve también el frontend compilado.
-# Pensada para plataformas de contenedor long-running (Railway, Render, Fly.io).
 
 # ---- Build frontend (Vite → /app/dist) ----
 FROM node:22-alpine AS frontend
