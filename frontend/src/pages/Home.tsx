@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useSocket } from '../hooks/useSocket';
 import { SIGNAL_ACCENT } from '../utils/songColor';
@@ -15,9 +15,12 @@ export default function Home() {
   const { room, error, createRoom, joinRoom, updateConfig, startGame } = useSocket();
   const prefersReduced = useReducedMotion() ?? false;
 
+  const [searchParams] = useSearchParams();
+  const invitedCode = searchParams.get('sala')?.toUpperCase().slice(0, 4) ?? '';
+
   const [playerName, setPlayerName] = useState('');
-  const [joinCode, setJoinCode]     = useState('');
-  const [mode, setMode]             = useState<'idle' | 'create' | 'join'>('idle');
+  const [joinCode, setJoinCode]     = useState(invitedCode);
+  const [mode, setMode]             = useState<'idle' | 'create' | 'join'>(invitedCode ? 'join' : 'idle');
   const [devMode, setDevMode]       = useState<GameMode | null>(null);
   const devStarted                  = useRef(false);
 

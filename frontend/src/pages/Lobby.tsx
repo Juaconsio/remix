@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAutoAnimate } from '@formkit/auto-animate/react';
+import { QRCodeSVG } from 'qrcode.react';
 import { useSocket } from '../hooks/useSocket';
 import type { MusicProvider } from '../types/game';
 import type { AudioOutput, GameMode, RoomConfig, RoscoSubMode } from '../types/socket';
@@ -181,6 +182,20 @@ export default function Lobby() {
         <p className="font-label text-muted">código de sala</p>
         <p className="font-year" style={{ fontSize: 'clamp(64px, 24vw, 96px)', lineHeight: 0.95 }}>{room.code}</p>
         <p className="font-display mt-1" style={{ fontSize: 19, fontWeight: 700 }}>compártelo con la mesa.</p>
+        <div className="mt-5 flex items-center gap-4">
+          <QRCodeSVG
+            value={`${window.location.origin}/?sala=${room.code}`}
+            size={128}
+            marginSize={2}
+            fgColor="#0e0e0e"
+            bgColor="#fff4ed"
+            title={`entrar a la sala ${room.code}`}
+            className="shrink-0"
+          />
+          <p className="font-display" style={{ fontSize: 17, fontWeight: 700, lineHeight: 1.2 }}>
+            o que lo escaneen y entren directo.
+          </p>
+        </div>
       </div>
 
       <section className="mb-8">
