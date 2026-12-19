@@ -1,7 +1,6 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { useThemeStore } from '../../store/themeStore';
 import { useSettingsStore } from '../../store/settingsStore';
-import { useControlsStore } from '../../store/controlsStore';
 import { useSocket } from '../../hooks/useSocket';
 import { isInGame } from '../../utils/pause';
 import { HostGameSettings } from './HostGameSettings';
@@ -42,7 +41,6 @@ function SettingRow({ title, note, label, checked, onToggle }: SettingRowProps) 
 export function SettingsPanel() {
   const { isOpen, close } = useSettingsStore();
   const { override, setOverride } = useThemeStore();
-  const { crateButtons, setCrateButtons } = useControlsStore();
   const { room, myPlayerId } = useSocket();
   const isHostInGame = isInGame(room) && room.hostId === myPlayerId;
 
@@ -93,16 +91,6 @@ export function SettingsPanel() {
                 usar preferencia del sistema
               </button>
             )}
-
-            <div className="mt-2">
-              <SettingRow
-                title="botones en la caja."
-                note={crateButtons ? 'hojeas y pones con botones' : 'arrastras la caja y el disco'}
-                label="botones en la caja"
-                checked={crateButtons}
-                onToggle={() => setCrateButtons(!crateButtons)}
-              />
-            </div>
 
             {isHostInGame && <HostGameSettings room={room} onDone={close} />}
           </motion.div>

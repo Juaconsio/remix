@@ -4,9 +4,10 @@ interface GameHeaderProps {
   title: string;
   subtitle?: string;
   stats: string[];
+  onHelp?: () => void;
 }
 
-export function GameHeader({ title, subtitle, stats }: GameHeaderProps) {
+export function GameHeader({ title, subtitle, stats, onHelp }: GameHeaderProps) {
   return (
     <header className="flex items-start justify-between gap-4 px-5 pt-4 pb-3">
       <div className="min-w-0">
@@ -19,6 +20,16 @@ export function GameHeader({ title, subtitle, stats }: GameHeaderProps) {
         <div className="font-label text-right whitespace-nowrap">
           {stats.map((stat) => <p key={stat}>{stat}</p>)}
         </div>
+        {onHelp && (
+          <button
+            onClick={onHelp}
+            aria-label="cómo se juega"
+            className="font-display grid place-items-center size-7 rounded-full bg-tono-2 text-cream leading-none relative z-10 before:absolute before:-inset-2 before:content-['']"
+            style={{ fontSize: 16 }}
+          >
+            ?
+          </button>
+        )}
         <SettingsTrigger color="var(--color-cream)" />
       </div>
     </header>
