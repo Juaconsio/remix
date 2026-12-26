@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { correctPlace, describePlace, explainMiss, nearestFreePlace } from './timeline';
+import { correctPlace, describePlace, nearestFreePlace } from './timeline';
 
 const timeline = [{ year: 1969 }, { year: 1990 }, { year: 2010 }];
 
@@ -14,12 +14,6 @@ describe('describePlace', () => {
 describe('correctPlace', () => {
   it('ubica el año en su hueco', () => {
     expect([1950, 1980, 2020].map((year) => correctPlace(timeline, year))).toEqual([0, 1, 3]);
-  });
-});
-
-describe('explainMiss', () => {
-  it('dice dónde iba y dónde quedó', () => {
-    expect(explainMiss(timeline, 1995, 0)).toBe('era de 1995: iba entre 1990 y 2010, no antes de 1969.');
   });
 });
 

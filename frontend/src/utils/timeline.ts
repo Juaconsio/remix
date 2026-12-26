@@ -16,10 +16,6 @@ export function correctPlace(timeline: Dated[], year: number): number {
   return timeline.filter((song) => song.year < year).length;
 }
 
-export function explainMiss(timeline: Dated[], year: number, chosen: number): string {
-  return `era de ${year}: iba ${describePlace(timeline, correctPlace(timeline, year))}, no ${describePlace(timeline, chosen)}.`;
-}
-
 export function nearestFreePlace(from: number, last: number, taken: number[]): number {
   for (let step = 0; step <= last; step++) {
     for (const place of [from + step, from - step]) {

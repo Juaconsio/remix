@@ -27,9 +27,9 @@ const CRATE_SONGS: Song[] = [
 
 const DECADE_YEARS = [1965, 1975, 1985, 1995, 2005, 2015, 2025];
 const REVEAL_VERDICTS: RevealVerdict[] = [
-  { title: 'correcto.', detail: 'se queda en tu caja.', scored: true },
-  { title: 'Bea la robó.', detail: 'era de 1986. se va a su caja.', scored: true },
-  { title: 'no era ahí.', detail: 'era de 1986. se va.', scored: false },
+  { title: 'correcto.', scored: true },
+  { title: 'Bea la robó.', scored: true },
+  { title: 'no era ahí.', scored: false },
 ];
 const DISC_STATES: DiscState[] = ['esperando', 'asomado', 'mano', 'puesto', 'fuera'];
 

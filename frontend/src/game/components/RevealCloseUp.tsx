@@ -13,18 +13,19 @@ const VERDICT = 4;
 
 export interface RevealVerdict {
   title: string;
-  detail: string;
   scored: boolean;
 }
 
 interface RevealCloseUpProps {
   song: Song;
   verdict: RevealVerdict;
+  /** Dónde cayó el disco. */
+  place?: ReactNode;
   onClose: () => void;
   children?: ReactNode;
 }
 
-export function RevealCloseUp({ song, verdict, onClose, children }: RevealCloseUpProps) {
+export function RevealCloseUp({ song, verdict, place, onClose, children }: RevealCloseUpProps) {
   const prefersReduced = useReducedMotion() ?? false;
   const [stage, setStage] = useState(prefersReduced ? VERDICT : 0);
 
@@ -105,8 +106,8 @@ export function RevealCloseUp({ song, verdict, onClose, children }: RevealCloseU
                 >
                   {verdict.title}
                 </p>
-                <p className="font-display mt-2" style={{ fontSize: 19, fontWeight: 700 }}>{verdict.detail}</p>
               </motion.div>
+              {place && <motion.div {...enter(10)}>{place}</motion.div>}
               <motion.div {...enter(8)} className="flex flex-col gap-2 mt-2" onClick={(event) => event.stopPropagation()}>
                 {children}
                 <button onClick={onClose} className="btn btn-tone btn-small">ver la caja</button>

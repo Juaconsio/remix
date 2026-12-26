@@ -17,7 +17,7 @@ import { Tip } from '../game/components/Tip';
 import { useHelpStore, type TipId } from '../store/helpStore';
 import { RevealCloseUp, type RevealVerdict } from '../game/components/RevealCloseUp';
 import { decadeAccent } from '../utils/songColor';
-import { correctPlace, describePlace, explainMiss, nearestFreePlace } from '../utils/timeline';
+import { correctPlace, describePlace, nearestFreePlace } from '../utils/timeline';
 import { HELP, STEAL_WINDOW_S, WIN_SCORE } from '../utils/rules';
 
 function useStealCountdown(isStealing: boolean, windowS: number): number {
@@ -162,10 +162,6 @@ export default function Game() {
   const discLabel = isBrowsingMine ? <PlayIcon playing={activePlayer.isPlaying} /> : '¿?';
 
   const stealWinnerName = nameOf(room.stealWinnerId);
-  const missText = isRevealed && card && !room.validationResult
-    ? explainMiss(timeline, card.year, room.selectedPosition ?? restingPlace)
-    : '';
-
   const stripMarks: StripMark[] = [];
   if (isRevealed && card && !room.validationResult) {
     stripMarks.push({ position: revealedPlace, label: `${card.year}`, tone: 'success' });
@@ -189,12 +185,16 @@ export default function Game() {
     ? isActivePlayer ? '¿de qué año es?' : 'escucha y piensa.'
     : isActivePlayer ? 'ubícalo por año.' : 'se viene un disco.';
 
-  const placeText = isRevealed && card
-    ? room.validationResult
-      ? 'correcto. se queda en la caja.'
-      : stealWinnerName
-      ? `${stealWinnerName} la robó. ${missText}`
-      : missText
+  const verdict: RevealVerdict | null = !isRevealed || !card
+    ? null
+    : room.validationResult
+    ? { title: 'correcto.', scored: true }
+    : stealWinnerName
+    ? { title: `${stealWinnerName} la robó.`, scored: true }
+    : { title: 'no era ahí.', scored: false };
+
+  const placeText = verdict
+    ? verdict.title
     : isStealing
     ? canSteal && !isPicking
       ? `${currentPlayer.name} dice: ${describePlace(timeline, room.selectedPosition ?? restingPlace)}. ¿le crees?`
@@ -220,14 +220,6 @@ export default function Game() {
     : isActivePlayer
     ? room.paused ? 'en pausa.' : 'esperando al resto…'
     : `esperando a ${currentPlayer.name}…`;
-
-  const verdict: RevealVerdict | null = !isRevealed || !card
-    ? null
-    : room.validationResult
-    ? { title: 'correcto.', detail: isActivePlayer ? 'se queda en tu caja.' : `se queda en la caja de ${currentPlayer.name}.`, scored: true }
-    : stealWinnerName
-    ? { title: `${stealWinnerName} la robó.`, detail: `${missText} se va a su caja.`, scored: true }
-    : { title: 'no era ahí.', detail: `${missText} se va.`, scored: false };
 
   const revealActions = isRevealed && (
     <>
@@ -267,6 +259,15 @@ export default function Game() {
     ? 2
     : null;
   const showsStrip = room.status !== 'setup' && !displayError && !missingYouTubeVideo;
+  const strip = showsStrip && (
+    <TimelineStrip
+      songs={timeline}
+      marks={stripMarks}
+      focus={cratePosition}
+      highlightId={isRevealed && room.validationResult ? card?.id : undefined}
+      onPick={browseTo}
+    />
+  );
   const nextTip = (...ids: TipId[]) => ids.find((id) => !seenTips.includes(id)) ?? null;
   const tip = canDraw
     ? nextTip('objetivo')
@@ -352,15 +353,7 @@ export default function Game() {
         <p className="font-display min-h-6" style={{ fontSize: 20, lineHeight: 1.1 }} aria-live="polite">
           {placeText}
         </p>
-        {showsStrip && (
-          <TimelineStrip
-            songs={timeline}
-            marks={stripMarks}
-            focus={cratePosition}
-            highlightId={isRevealed && room.validationResult ? card?.id : undefined}
-            onPick={browseTo}
-          />
-        )}
+        {strip}
         {tip && <Tip id={tip}>{TIPS[tip]}</Tip>}
         {turnStep !== null && !(canControlDisc && canListen) && <StepTrack steps={turnSteps} current={turnStep} />}
 
@@ -426,7 +419,7 @@ export default function Game() {
 
       <AnimatePresence>
         {card && verdict && closedRevealId !== card.id && (
-          <RevealCloseUp key={card.id} song={card} verdict={verdict} onClose={() => setClosedRevealId(card.id)}>
+          <RevealCloseUp key={card.id} song={card} verdict={verdict} place={strip} onClose={() => setClosedRevealId(card.id)}>
             {revealActions}
           </RevealCloseUp>
         )}
