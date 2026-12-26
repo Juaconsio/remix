@@ -74,6 +74,15 @@ player or the host emits `game:next`: the result is when the table reacts.
 `game:skip` discards the current card. A correct placement scores 1; the game ends when a
 player reaches 7 or the deck runs out.
 
+After `game:place` the room goes through `stealing`: everyone else with tokens answers whether
+they believe the placement. Believing emits `game:steal:pass`; doubting is client-only until
+the player picks a place, and only `game:steal` spends the token. The window is
+`room.stealWindowMs`: 10 s, or 20 s while someone deciding has never faced a steal
+(`player.knowsSteal`).
+
+Rules are taught by one-time tips (`Tip`, `helpStore.seenTips`); the full text per mode is
+`HELP` in `frontend/src/utils/rules.ts`, which also mirrors the backend's rule constants.
+
 Drawing and listening are one tap: the client emits `game:flip` and starts `room.deck[0]` in
 the same handler, so playback stays inside the user gesture. Hiding the deck from clients
 would break this; the server would have to send the next card's track first.

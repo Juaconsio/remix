@@ -168,7 +168,7 @@ io.on('connection', (socket) => {
         setTimeout(() => {
           const closed = rm.closeSteal(updated.code, deadline);
           if (closed) broadcastRoom(closed, 'game:state');
-        }, rm.STEAL_WINDOW_MS);
+        }, updated.stealWindowMs);
       }
     } catch {}
   });

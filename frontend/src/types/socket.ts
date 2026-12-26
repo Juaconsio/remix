@@ -6,6 +6,8 @@ export interface RoomPlayer {
   timeline: Song[];
   score: number;
   tokens: number;
+  /** Ya le tocó decidir un robo: su mesa vuelve a la ventana corta. */
+  knowsSteal?: boolean;
   connected: boolean;
   startingOptions: Song[];
 }
@@ -70,6 +72,7 @@ export interface Room {
   validationResult: boolean | null;
   steals: Steal[];
   stealDeadline: number | null;
+  stealWindowMs: number;
   stealWinnerId: string | null;
   tokenAwarded: boolean;
   rosco: RoscoState | null;

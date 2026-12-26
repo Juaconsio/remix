@@ -52,19 +52,21 @@ export function RoscoControls({ subMode, cell, players, onAward, onSkip, onCorre
         </>
       ) : (
         <>
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="¿quién la acertó?">
+          <p className="font-label" id="rosco-quien">1. ¿quién acertó?</p>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-labelledby="rosco-quien">
             {players.map((p) => (
               <button
                 key={p.id}
                 role="radio"
                 aria-checked={selectedPlayerId === p.id}
                 onClick={() => setSelectedPlayerId(p.id)}
-                className={cn('btn btn-small grow px-4', selectedPlayerId === p.id ? 'btn-cream' : 'btn-tone')}
+                className={cn('btn btn-small w-auto grow px-4', selectedPlayerId === p.id ? 'btn-cream' : 'btn-tone')}
               >
                 {p.name}
               </button>
             ))}
           </div>
+          <p className={cn('font-label', !selectedPlayerId && 'opacity-55')}>2. ¿qué acertó?</p>
           <AwardButtons
             cell={cell}
             disabled={!selectedPlayerId}
@@ -81,7 +83,7 @@ export function RoscoControls({ subMode, cell, players, onAward, onSkip, onCorre
             }}
             className="btn btn-tone btn-small"
           >
-            nadie · siguiente letra
+            nadie acertó · siguiente letra
           </button>
         </>
       )}

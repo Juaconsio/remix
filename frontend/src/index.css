@@ -222,6 +222,13 @@
   background-blend-mode: multiply;
   color: var(--color-cream);
 }
+@container (max-height: 300px) {
+  .cv-caja {
+    --apoyo: calc(var(--labio) + 28px);
+    --lado: min(68cqw, calc(100cqh - var(--apoyo) - 36px));
+  }
+  .cv-pista { display: none; }
+}
 .cv-caja:focus-visible { outline: 3px solid var(--color-cream); outline-offset: -4px; }
 .cv-hojeable { touch-action: none; cursor: grab; }
 .cv-arrastrando { cursor: grabbing; }

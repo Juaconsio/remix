@@ -53,7 +53,7 @@ export function RevealCloseUp({ song, verdict, onClose, children }: RevealCloseU
       onClick={() => setStage(VERDICT)}
     >
       <motion.div
-        className="absolute left-1/2 top-[46%] w-[min(150vw,62dvh,44rem)] -translate-x-1/2 -translate-y-1/2"
+        className="absolute left-1/2 top-[46%] w-[min(150vw,62dvh,44rem)] [@media(max-height:700px)]:top-[36%] [@media(max-height:700px)]:w-[46dvh] -translate-x-1/2 -translate-y-1/2"
         initial={prefersReduced ? false : { scale: 0.35, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         transition={{ duration: 0.7, ease: EASE_OUT }}

@@ -7,6 +7,10 @@ import type { Award } from './rosco.js';
 import { readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 
+export const STEAL_WINDOW_MS = 10_000;
+// Mientras alguien de la mesa no haya visto un robo, hay tiempo para leer la regla.
+export const FIRST_STEAL_WINDOW_MS = 20_000;
+
 const DEV = process.env.NODE_ENV !== 'production';
 const PERSIST_FILE = join(process.cwd(), 'dev-rooms.json');
 
@@ -35,6 +39,7 @@ for (const room of rooms.values()) {
   room.steals ??= [];
   room.stealDeadline ??= null;
   room.stealWinnerId ??= null;
+  room.stealWindowMs ??= STEAL_WINDOW_MS;
   room.tokenAwarded ??= false;
   room.paused ??= false;
   room.players.forEach((p) => { p.tokens ??= 0; });
@@ -47,7 +52,6 @@ const WIN_SCORE = 7;
 
 const STARTING_TOKENS = 2;
 const MAX_TOKENS = 5;
-export const STEAL_WINDOW_MS = 10_000;
 
 function generateCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // sin I/O para evitar confusión
@@ -80,6 +84,7 @@ export function createRoom(hostId: string, hostName: string): Room {
     validationResult: null,
     steals: [],
     stealDeadline: null,
+    stealWindowMs: STEAL_WINDOW_MS,
     stealWinnerId: null,
     tokenAwarded: false,
     rosco: null,
@@ -425,9 +430,12 @@ export function placeCard(code: string, now = Date.now()): Room {
   const room = rooms.get(code);
   if (!room || !room.currentCard || room.selectedPosition === null) throw new Error('Estado inválido');
 
-  if (stealCandidates(room).length > 0) {
+  const candidates = stealCandidates(room);
+  if (candidates.length > 0) {
     room.status = 'stealing';
-    room.stealDeadline = now + STEAL_WINDOW_MS;
+    room.stealWindowMs = candidates.every((p) => p.knowsSteal) ? STEAL_WINDOW_MS : FIRST_STEAL_WINDOW_MS;
+    room.stealDeadline = now + room.stealWindowMs;
+    candidates.forEach((p) => { p.knowsSteal = true; });
   } else {
     resolveRound(room);
   }

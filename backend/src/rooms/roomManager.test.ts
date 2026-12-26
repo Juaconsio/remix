@@ -295,6 +295,22 @@ describe('robo', () => {
     expect(room.stealDeadline).not.toBeNull();
   });
 
+  it('da más tiempo hasta que todos los que pueden robar hayan visto un robo', () => {
+    const room = classicRoom(3);
+    const windows = [1, 2, 3].map(() => {
+      rm.flipCard(room.code);
+      rm.selectPosition(room.code, 0);
+      rm.placeCard(room.code, 1_000);
+      const windowMs = room.stealWindowMs;
+      expect(room.stealDeadline).toBe(1_000 + windowMs);
+      rm.closeSteal(room.code, room.stealDeadline!);
+      rm.nextTurn(room.code);
+      return windowMs;
+    });
+    // En el segundo turno aún decide por primera vez quien jugó el primero.
+    expect(windows).toEqual([rm.FIRST_STEAL_WINDOW_MS, rm.FIRST_STEAL_WINDOW_MS, rm.STEAL_WINDOW_MS]);
+  });
+
   it('si nadie más tiene fichas revela de inmediato', () => {
     const room = classicRoom(2);
     room.players[1].tokens = 0;

@@ -67,6 +67,7 @@ function room(subMode: 'paralelo' | 'turnos', packEntries: RoscoEntry[], names =
     validationResult: null,
     steals: [],
     stealDeadline: null,
+    stealWindowMs: 10_000,
     stealWinnerId: null,
     tokenAwarded: false,
     rosco: {
