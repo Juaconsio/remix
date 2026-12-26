@@ -11,6 +11,8 @@ import { StepTrack } from '../game/components/StepTrack';
 import { HelpSheet } from '../game/components/HelpSheet';
 import { ScoreRow } from '../game/components/ScoreRow';
 import { TimelineStrip, type StripMark } from '../game/components/TimelineStrip';
+import { Icon } from '../game/components/Icon';
+import { TokenChange, TokenPips } from '../game/components/Tokens';
 import { Tip } from '../game/components/Tip';
 import { useHelpStore, type TipId } from '../store/helpStore';
 import { RevealCloseUp, type RevealVerdict } from '../game/components/RevealCloseUp';
@@ -29,8 +31,6 @@ function useStealCountdown(isStealing: boolean, windowS: number): number {
   return secondsLeft;
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 const BROWSE_ROW = 'grid grid-cols-[4rem_1fr_4rem] gap-2';
 const ARROW = 'btn btn-tone text-[28px]';
 
@@ -39,7 +39,7 @@ const TIPS: Record<TipId, string> = {
   ubicar: 'toca el hueco donde crees que va: lo antiguo a la izquierda, lo nuevo a la derecha.',
   fichas: 'di título y artista en voz alta antes de dejarlo: si aciertas, el host te da 1 ficha.',
   esperar: 'piensa dónde lo pondrías tú: si se equivoca, le puedes robar el disco.',
-  robar: 'si se equivocó y tú aciertas el lugar, el disco es tuyo. robar cuesta 1 ficha.',
+  robar: 'si se equivocó y tú aciertas el lugar, el disco es tuyo. la ficha se gasta igual.',
 };
 
 interface Browse {
@@ -233,10 +233,16 @@ export default function Game() {
     <>
       {isHost && (
         room.tokenAwarded ? (
-          <p className="font-label opacity-60">ficha para {currentPlayer.name} ✓</p>
+          <p className="font-label opacity-60 flex items-center gap-2"><Icon name="si" className="size-4" /> {currentPlayer.name} ganó una ficha</p>
         ) : (
-          <button onClick={awardToken} className="btn btn-cream btn-small">
-            {currentPlayer.name} dijo título y artista · +1 ficha
+          <button
+            onClick={awardToken}
+            aria-label={`${currentPlayer.name} dijo título y artista: gana 1 ficha`}
+            className="btn btn-cream btn-small"
+          >
+            <span className="truncate">{currentPlayer.name} dijo</span>
+            <span className="flex shrink-0 items-center gap-1"><Icon name="nota" /><Icon name="persona" /></span>
+            <TokenChange amount={1} />
           </button>
         )
       )}
@@ -293,7 +299,14 @@ export default function Game() {
         opened={discInCrate || (dropArmed && isBrowsingMine)}
         callout={dropArmed && isBrowsingMine ? describePlace(timeline, myPlace) : null}
         title={isActivePlayer ? 'tu caja' : `caja de ${currentPlayer.name}`}
-        note={`${plural(currentPlayer.tokens, 'ficha', 'fichas')} · mazo ${room.deck.length}`}
+        note={
+          <span className="flex items-center gap-4">
+            <TokenPips count={currentPlayer.tokens} />
+            <span className="flex items-center gap-1.5" role="img" aria-label={`quedan ${room.deck.length} discos en el mazo`}>
+              <Icon name="mazo" className="size-4" />{room.deck.length}
+            </span>
+          </span>
+        }
         hint={hint}
         markers={markers}
         accessibleName={isActivePlayer ? 'lugar en tu caja' : `lugar en la caja de ${currentPlayer.name}`}
@@ -364,7 +377,7 @@ export default function Game() {
             <div className={BROWSE_ROW}>
               <button onClick={() => browseMine(myPlace - 1)} disabled={myPlace === 0} aria-label="antes" className={ARROW}>‹</button>
               {canListen ? (
-                <button onClick={dropHere} className="btn btn-signal text-balance">dejar {describePlace(timeline, myPlace)}.</button>
+                <button onClick={dropHere} aria-label={`dejar ${describePlace(timeline, myPlace)}`} className="btn btn-signal"><Icon name="dejar" /> dejar.</button>
               ) : (
                 <button onClick={activePlayer.play} className="btn btn-signal">escuchar.</button>
               )}
@@ -372,7 +385,7 @@ export default function Game() {
             </div>
             {canPaySkip && (
               <button onClick={() => { activePlayer.stop(); skipCard(true); }} className="btn btn-tone btn-small">
-                saltar · 1 ficha
+                <Icon name="saltar" /> saltar <TokenChange amount={-1} />
               </button>
             )}
           </>
@@ -384,8 +397,8 @@ export default function Game() {
 
         {canSteal && !isPicking && (
           <div className="grid grid-cols-2 gap-2">
-            <button onClick={passSteal} className="btn btn-cream">le creo.</button>
-            <button onClick={() => setDoubtedCardId(cardId)} className="btn btn-signal">no le creo.</button>
+            <button onClick={passSteal} className="btn btn-cream"><Icon name="si" /> le creo.</button>
+            <button onClick={() => setDoubtedCardId(cardId)} className="btn btn-signal"><Icon name="no" /> no le creo.</button>
           </div>
         )}
 
@@ -393,12 +406,17 @@ export default function Game() {
           <>
             <div className={BROWSE_ROW}>
               <button onClick={() => browseSteal(stealPlace - 1)} disabled={stealPlace === 0} aria-label="antes" className={ARROW}>‹</button>
-              <button onClick={() => stealCard(stealPlace)} disabled={stealSpotTaken} className="btn btn-signal text-balance">
-                {stealSpotTaken ? 'lugar tomado.' : `robar ${describePlace(timeline, stealPlace)}.`}
+              <button
+                onClick={() => stealCard(stealPlace)}
+                disabled={stealSpotTaken}
+                aria-label={stealSpotTaken ? undefined : `robar ${describePlace(timeline, stealPlace)}, cuesta 1 ficha`}
+                className="btn btn-signal"
+              >
+                {stealSpotTaken ? 'lugar tomado.' : <>robar. <TokenChange amount={-1} /></>}
               </button>
               <button onClick={() => browseSteal(stealPlace + 1)} disabled={stealPlace === lastPlace} aria-label="después" className={ARROW}>›</button>
             </div>
-            <p className="font-label opacity-80">cuesta 1 ficha, aciertes o no. te quedan {myPlayer?.tokens}.</p>
+            <p className="font-label flex items-center gap-2">tus fichas <TokenPips count={myPlayer?.tokens ?? 0} spending /></p>
             <button onClick={passSteal} className="btn btn-tone btn-small">mejor no robar</button>
           </>
         )}

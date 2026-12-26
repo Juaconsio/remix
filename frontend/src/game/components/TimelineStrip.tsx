@@ -1,5 +1,6 @@
 import { Fragment, useLayoutEffect, useRef } from 'react';
 import { describePlace } from '../../utils/timeline';
+import { Icon } from './Icon';
 import { cn } from '../../utils/cn';
 import type { Song } from '../../types/game';
 
@@ -58,7 +59,7 @@ export function TimelineStrip({ songs, marks, focus, highlightId, onPick }: Time
         aria-label={`poner ${describePlace(songs, place)}`}
         className="grid place-items-center h-11 w-11"
       >
-        <span className="size-2.5 rounded-full border-2 border-cream/50" />
+        <span className="grid place-items-center size-7 bg-tono-1 text-cream/70"><Icon name="mas" className="size-3" /></span>
       </button>
     );
   };

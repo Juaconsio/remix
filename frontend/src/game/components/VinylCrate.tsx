@@ -69,7 +69,7 @@ interface VinylCrateProps {
   opened?: boolean;
   callout?: string | null;
   title: string;
-  note?: string;
+  note?: ReactNode;
   hint?: string;
   markers?: CrateMarker[];
   accessibleName: string;

@@ -423,7 +423,7 @@
   letter-spacing: -0.02em;
 }
 .cv-labio > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cv-nota { flex-shrink: 0; font-weight: 700; font-size: 15px; opacity: 0.7; }
+.cv-nota { --ficha-borde: var(--color-cream); flex-shrink: 0; font-weight: 700; font-size: 15px; opacity: 0.7; }
 }
 
 @keyframes vuelta { to { rotate: 360deg; } }
@@ -431,6 +431,7 @@
 @keyframes llama { 0%, 70%, 100% { scale: 1; } 80% { scale: 1.08; } 90% { scale: 0.98; } }
 
 @media (prefers-reduced-motion: no-preference) {
+  .ficha-en-juego { animation: llama 1.6s ease-in-out infinite; }
   .vinilo[data-gira] .surcos { animation: vuelta 1.8s linear infinite; }
   .cv-disco[data-estado='asomado'] .vinilo { animation: llama 2.2s var(--ease-out) infinite; }
 }
