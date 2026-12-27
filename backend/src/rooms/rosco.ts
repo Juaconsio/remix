@@ -1,4 +1,4 @@
-import type { Room, RoscoCell, RoscoSubMode, RoomPlayer } from './types.js';
+import type { Room, RoscoCell, RoscoPlay, RoscoSubMode, RoomPlayer } from './types.js';
 
 export interface Award {
   title: boolean;
@@ -61,12 +61,39 @@ function settle(room: Room): void {
   if (!pending) room.status = 'finished';
 }
 
+function describePlay(room: Room, cell: RoscoCell): RoscoPlay {
+  const status = cell.status as RoscoPlay['status'];
+  const answered = room.rosco!.subMode === 'turnos' ? room.players[room.currentPlayerIndex]?.id ?? null : null;
+  return {
+    letter: cell.letter,
+    song: status === 'passed' ? null : cell.song,
+    status,
+    playerId: cell.wonBy ?? answered,
+    points: cellPoints(cell),
+  };
+}
+
+/** Las canciones que la mesa ya escuchó, incluidas las que pasó. */
+export function playedSongIds(room: Room): string[] {
+  const heard = room.rosco?.boards.flat().filter((cell) => cell.status !== 'pending') ?? [];
+  return heard.flatMap((cell) => (cell.song ? [cell.song.id] : []));
+}
+
+/** Quien reconecta llega con otro id: sin esto pierde las letras que ganó. */
+export function renamePlayer(room: Room, oldId: string, newId: string): void {
+  if (!room.rosco) return;
+  room.rosco.boards.flat().forEach((cell) => { if (cell.wonBy === oldId) cell.wonBy = newId; });
+  if (room.rosco.last?.playerId === oldId) room.rosco.last.playerId = newId;
+}
+
 function judge(room: Room, resolve: (cell: RoscoCell) => boolean): boolean {
   const board = boardFor(room, room.currentPlayerIndex);
   if (!board || room.status !== 'round_active') return false;
   const index = firstActiveIndex(board);
   if (index === -1) return false;
-  if (!resolve(board[index])) return false;
+  const cell = board[index];
+  if (!resolve(cell)) return false;
+  room.rosco!.last = describePlay(room, cell);
   settle(room);
   return true;
 }

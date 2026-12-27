@@ -7,12 +7,14 @@ import { RoscoBoard } from '../game/components/RoscoBoard';
 import { RoscoControls } from '../game/components/RoscoControls';
 import { PauseOverlay } from '../game/components/PauseOverlay';
 import { HelpSheet } from '../game/components/HelpSheet';
+import { LastPlay } from '../game/components/LastPlay';
 import { ScoreRow } from '../game/components/ScoreRow';
 import { Vinyl } from '../game/components/Vinyl';
 import { PlayIcon } from '../game/components/VinylCrate';
 import { boardFor, firstActiveIndex, nextLetter, type RoscoOutcome } from '../utils/rosco';
 import { SIGNAL_ACCENT } from '../utils/songColor';
 import { HELP } from '../utils/rules';
+import { cn } from '../utils/cn';
 import { useHelpStore } from '../store/helpStore';
 
 export default function Rosco() {
@@ -87,7 +89,15 @@ export default function Rosco() {
         onHelp={openHelp}
       />
 
-      <ScoreRow players={room.players} turnPlayerId={subMode === 'turnos' ? turnPlayer?.id ?? null : null} />
+      <div className="min-w-0">
+        <ScoreRow players={room.players} turnPlayerId={subMode === 'turnos' ? turnPlayer?.id ?? null : null} />
+        {room.rosco.last && (
+          // En un celular bajo los botones del host van primero: él ya sabe la respuesta.
+          <div className={cn(isHost && '[@media(max-height:700px)]:hidden')}>
+            <LastPlay play={room.rosco.last} players={room.players} />
+          </div>
+        )}
+      </div>
 
       <div className="grid min-h-48 place-items-center px-5 py-3 [container-type:size]">
         <RoscoBoard board={board} activeIndex={activeIndex}>

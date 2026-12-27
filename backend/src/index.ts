@@ -200,8 +200,8 @@ io.on('connection', (socket) => {
   socket.on('game:next', () => {
     const room = rm.getRoomByPlayer(socket.id);
     if (!room || room.status !== 'validating') return;
-    const activePlayer = room.players[room.currentPlayerIndex];
-    if (activePlayer?.id !== socket.id && room.hostId !== socket.id) return;
+    // Solo el host: si avanzara el jugador, se perdería la ficha que el host aún no le da.
+    if (room.hostId !== socket.id) return;
     try {
       const next = rm.nextTurn(room.code);
       broadcastRoom(next, 'game:state');

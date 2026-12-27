@@ -33,9 +33,9 @@ export const HELP: Record<GameMode, HelpItem[]> = {
   ],
   rosco: [
     { title: 'objetivo.', text: 'hay una canción por letra. gana quien suma más puntos cuando se acaban las letras.' },
-    { title: 'responder.', text: 'escucha y di en voz alta el título, el artista o los dos. cada uno que valga para esa letra suma 1.' },
+    { title: 'responder.', text: 'escucha y di en voz alta el título, el artista o los dos. la letra es la del título; el artista suma siempre. cada acierto vale 1.' },
     { title: 'el host.', text: 'la música suena en su celular. él ve la respuesta y marca los aciertos.' },
-    { title: 'por turnos.', text: 'cada jugador tiene su rosco. si aciertas, sigues; si fallas o dices pasapalabra, le toca a otro. lo que pasaste vuelve en la siguiente vuelta.' },
+    { title: 'por turnos.', text: 'cada jugador tiene su rosco, con otras canciones. si aciertas, sigues; si fallas o dices pasapalabra, le toca a otro. lo que pasaste vuelve en la siguiente vuelta.' },
   ],
 };
 

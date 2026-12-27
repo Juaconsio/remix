@@ -1,7 +1,7 @@
 import type { Room, RoomConfig, RoomPlayer } from './types.js';
 import type { Song } from '../types.js';
 import { allSongs as songs } from '../songs.js';
-import { getRoscoPack, buildCells, SAMPLE_PACK_ID } from './roscoPacks.js';
+import { getRoscoPack, buildCells, dealBoards, SAMPLE_PACK_ID } from './roscoPacks.js';
 import * as rosco from './rosco.js';
 import type { Award } from './rosco.js';
 import { readFileSync, writeFileSync } from 'fs';
@@ -42,6 +42,8 @@ for (const room of rooms.values()) {
   room.stealWindowMs ??= STEAL_WINDOW_MS;
   room.tokenAwarded ??= false;
   room.paused ??= false;
+  room.roscoPlayed ??= [];
+  if (room.rosco) room.rosco.last ??= null;
   room.players.forEach((p) => { p.tokens ??= 0; });
   if (room.status === 'stealing') resolveRound(room);
 }
@@ -88,6 +90,7 @@ export function createRoom(hostId: string, hostName: string): Room {
     stealWinnerId: null,
     tokenAwarded: false,
     rosco: null,
+    roscoPlayed: [],
     pregameReadyIds: null,
     paused: false,
   };
@@ -131,6 +134,7 @@ export function reconnectPlayer(code: string, playerName: string, newSocketId: s
   }
   room.steals.forEach((s) => { if (s.playerId === oldId) s.playerId = newSocketId; });
   if (room.stealWinnerId === oldId) room.stealWinnerId = newSocketId;
+  rosco.renamePlayer(room, oldId, newSocketId);
   saveRooms();
   return room;
 }
@@ -200,6 +204,7 @@ export function returnToLobby(code: string): Room {
   room.currentPlayerIndex = 0;
   room.currentCard = null;
   resetRound(room);
+  room.roscoPlayed = [...new Set([...room.roscoPlayed, ...rosco.playedSongIds(room)])];
   room.rosco = null;
   room.pregameReadyIds = null;
   room.paused = false;
@@ -360,13 +365,12 @@ export function startGame(code: string): Room {
 
   if (room.config.mode === 'rosco') {
     const pack = getRoscoPack(room.config.roscoPackId);
-    if (!pack || pack.entries.length === 0) throw new Error('Pack de rosco no encontrado');
+    if (!pack || pack.songs.length === 0) throw new Error('Pack de rosco no encontrado');
     const subMode = room.config.roscoSubMode;
     room.rosco = {
       subMode,
-      boards: subMode === 'paralelo'
-        ? [buildCells(pack.entries)]
-        : room.players.map(() => buildCells(pack.entries)),
+      boards: dealBoards(pack.songs, subMode === 'paralelo' ? 1 : room.players.length, room.roscoPlayed).map(buildCells),
+      last: null,
     };
     room.deck = [];
     room.status = 'round_active';

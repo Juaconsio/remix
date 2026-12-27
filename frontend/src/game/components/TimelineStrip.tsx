@@ -20,6 +20,8 @@ interface TimelineStripProps {
   /** Disco recién acertado, que ya es parte de la línea. */
   highlightId?: string;
   onPick?: (place: number) => void;
+  /** La línea no se mueve sola mientras el dedo arrastra el disco sobre ella. */
+  still?: boolean;
 }
 
 const TONES: Record<StripTone, string> = {
@@ -29,23 +31,23 @@ const TONES: Record<StripTone, string> = {
 };
 
 /** La caja vista como línea de tiempo: lo antiguo a la izquierda, lo nuevo a la derecha. */
-export function TimelineStrip({ songs, marks, focus, highlightId, onPick }: TimelineStripProps) {
+export function TimelineStrip({ songs, marks, focus, highlightId, onPick, still = false }: TimelineStripProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const focused = useRef<HTMLElement>(null);
 
   useLayoutEffect(() => {
     const box = scroller.current;
     const slot = focused.current;
-    if (!box || !slot) return;
+    if (!box || !slot || still) return;
     box.scrollLeft = slot.offsetLeft + slot.offsetWidth / 2 - box.clientWidth / 2;
-  }, [focus, songs.length]);
+  }, [focus, songs.length, still]);
 
   const renderSlot = (place: number) => {
     const mark = marks.find((m) => m.position === place);
     const ref = place === focus ? (el: HTMLElement | null) => { focused.current = el; } : undefined;
     if (mark) {
       return (
-        <span ref={ref} className={cn('font-display grid place-items-center h-11 min-w-11 px-2.5 whitespace-nowrap', TONES[mark.tone])} style={{ fontSize: 16 }}>
+        <span ref={ref} data-lugar={place} className={cn('font-display grid place-items-center h-11 min-w-11 px-2.5 whitespace-nowrap', TONES[mark.tone])} style={{ fontSize: 16 }}>
           {mark.label}
         </span>
       );
@@ -54,6 +56,7 @@ export function TimelineStrip({ songs, marks, focus, highlightId, onPick }: Time
     return (
       <button
         ref={ref}
+        data-lugar={place}
         type="button"
         onClick={() => onPick(place)}
         aria-label={`poner ${describePlace(songs, place)}`}
@@ -65,7 +68,7 @@ export function TimelineStrip({ songs, marks, focus, highlightId, onPick }: Time
   };
 
   return (
-    <div>
+    <div data-linea>
       <div className="flex justify-between font-label opacity-70 mb-1" style={{ fontSize: 13 }} aria-hidden="true">
         <span>← más antiguo</span>
         <span>más nuevo →</span>

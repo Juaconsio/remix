@@ -7,6 +7,7 @@ import { Vinyl } from '../game/components/Vinyl';
 import { SettingsTrigger } from '../game/components/SettingsTrigger';
 import { SIGNAL_ACCENT, decadeAccent } from '../utils/songColor';
 import { cn } from '../utils/cn';
+import { placeAcross } from '../utils/dropPlace';
 import type { Song } from '../types/game';
 
 const BASE_SONG: Song = {
@@ -108,7 +109,7 @@ export default function Playground() {
               spinning={playing}
               onTap={() => setPlaying((p) => !p)}
               tapLabel={playing ? 'parar' : 'escuchar'}
-              onDrop={disc === 'mano' ? () => setDisc('puesto') : undefined}
+              onDrag={disc === 'mano' ? ({ across }) => setPlace(placeAcross(across, CRATE_SONGS.length)) : undefined}
               onArmedChange={setArmed}
             >
               <PlayIcon playing={playing} />

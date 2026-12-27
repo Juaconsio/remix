@@ -36,9 +36,20 @@ export interface RoscoCell {
   wonBy: string | null;
 }
 
+export interface RoscoPlay {
+  letter: string;
+  // null si se pasó la letra: vuelve en la siguiente vuelta y todavía es la respuesta.
+  song: Song | null;
+  status: 'correct' | 'wrong' | 'passed';
+  playerId: string | null;
+  points: number;
+}
+
 export interface RoscoState {
   subMode: RoscoSubMode;
   boards: RoscoCell[][];
+  /** Lo último que juzgó el host: toda la mesa ve la respuesta y quién sumó. */
+  last: RoscoPlay | null;
 }
 
 export interface Award {
@@ -76,6 +87,8 @@ export interface Room {
   stealWinnerId: string | null;
   tokenAwarded: boolean;
   rosco: RoscoState | null;
+  /** Canciones que esta mesa ya jugó en el rosco: la revancha prefiere las demás. */
+  roscoPlayed: string[];
   pregameReadyIds: string[] | null;
   paused: boolean;
 }

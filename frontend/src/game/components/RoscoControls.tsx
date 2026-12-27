@@ -22,7 +22,7 @@ function AwardButtons({ cell, disabled, onPick }: { cell: RoscoCell; disabled?: 
       <div className="grid grid-cols-3 gap-2">
         <button className={TRIO} disabled={disabled} onClick={() => onPick({ title: true, artist: false })}><Icon name="nota" className="size-4" /> título</button>
         <button className={TRIO} disabled={disabled} onClick={() => onPick({ title: false, artist: true })}><Icon name="persona" className="size-4" /> artista</button>
-        <button className={TRIO} disabled={disabled} onClick={() => onPick({ title: true, artist: true })}><Icon name="nota" className="size-4" /><Icon name="persona" className="size-4" /> los dos</button>
+        <button className={TRIO} disabled={disabled} onClick={() => onPick({ title: true, artist: true })}><Icon name="nota" className="size-4 max-[379px]:hidden" /><Icon name="persona" className="size-4 max-[379px]:hidden" /> los dos</button>
       </div>
     );
   }

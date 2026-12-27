@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Room, RoomPlayer } from './types.js';
 import type { Song } from '../types.js';
-import { deriveLetter, buildCells, buildSamplePackEntries, type RoscoEntry } from './roscoPacks.js';
+import { deriveLetter, buildCells, dealBoards, type RoscoEntry } from './roscoPacks.js';
 import {
   answerCorrect,
   answerWrong,
@@ -9,7 +9,9 @@ import {
   boardFor,
   firstActiveIndex,
   pasapalabra,
+  playedSongIds,
   releaseTurn,
+  renamePlayer,
   skipLetter,
 } from './rosco.js';
 
@@ -73,7 +75,9 @@ function room(subMode: 'paralelo' | 'turnos', packEntries: RoscoEntry[], names =
     rosco: {
       subMode,
       boards: subMode === 'paralelo' ? [buildCells(packEntries)] : players.map(() => buildCells(packEntries)),
+      last: null,
     },
+    roscoPlayed: [],
     pregameReadyIds: null,
     paused: false,
   };
@@ -95,15 +99,79 @@ describe('deriveLetter', () => {
   });
 });
 
-describe('buildSamplePackEntries', () => {
-  it('deja una sola canción por letra y las ordena', () => {
-    const pack = buildSamplePackEntries([
-      song('a', 'Zorro', 'x'),
-      song('b', 'Bamba', 'y'),
-      song('c', 'Zapato', 'z'),
-    ]);
-    expect(pack.map((e) => e.letter)).toEqual(['B', 'Z']);
-    expect(pack[1].song.id).toBe('a');
+describe('dealBoards', () => {
+  // 12 letras con 4 canciones cada una.
+  const catalog = 'ABCDEFGHIJKM'.split('').flatMap((letter) =>
+    [1, 2, 3, 4].map((n) => song(`${letter}${n}`, `${letter} ${n}`, `Artista ${n}`)));
+  const ids = (boards: RoscoEntry[][]) => boards.flat().map((e) => e.song.id);
+
+  it('deja una canción por letra, ordenadas', () => {
+    const [board] = dealBoards([song('a', 'Zorro', 'x'), song('b', 'Bamba', 'y'), song('c', 'Zapato', 'z')], 1);
+    expect(board.map((e) => e.letter)).toEqual(['B', 'Z']);
+  });
+
+  it('por turnos todos juegan las mismas letras sin compartir ninguna canción', () => {
+    const boards = dealBoards(catalog, 3);
+    expect(boards).toHaveLength(3);
+    for (const board of boards) expect(board.map((e) => e.letter)).toEqual(boards[0].map((e) => e.letter));
+    expect(new Set(ids(boards)).size).toBe(36);
+  });
+
+  it('deja fuera la letra que no alcanza para todos', () => {
+    const boards = dealBoards([...catalog, song('z', 'Zorro', 'x')], 2);
+    expect(boards[0].map((e) => e.letter)).not.toContain('Z');
+  });
+
+  it('trata como una sola la canción que está en dos packs', () => {
+    const boards = dealBoards([song('g1', 'Gasolina', 'x'), song('g2', 'Gasolina', 'x')], 2);
+    expect(boards).toEqual([[], []]);
+  });
+
+  it('la revancha usa canciones nuevas mientras alcancen', () => {
+    const first = ids(dealBoards(catalog, 2));
+    const second = ids(dealBoards(catalog, 2, first));
+    expect(second).toHaveLength(24);
+    expect(second.filter((id) => first.includes(id))).toEqual([]);
+  });
+
+  it('repite canciones antes que dejar la partida sin letras', () => {
+    const [board] = dealBoards(catalog, 1, catalog.map((s) => s.id));
+    expect(board).toHaveLength(10);
+  });
+});
+
+describe('última jugada', () => {
+  it('muestra la canción, quién sumó y cuánto', () => {
+    const r = room('paralelo', entries('Alfa', 'Beta'));
+    awardLetter(r, 'p1', { title: true, artist: true });
+    expect(r.rosco!.last).toMatchObject({ letter: 'A', status: 'correct', playerId: 'p1', points: 2, song: { title: 'Alfa' } });
+
+    skipLetter(r);
+    expect(r.rosco!.last).toMatchObject({ letter: 'B', status: 'wrong', playerId: null, points: 0, song: { title: 'Beta' } });
+  });
+
+  it('por turnos dice quién falló, y al pasar no revela la canción', () => {
+    const r = room('turnos', entries('Alfa', 'Beta'));
+    answerWrong(r);
+    expect(r.rosco!.last).toMatchObject({ status: 'wrong', playerId: 'p0', song: { title: 'Alfa' } });
+
+    pasapalabra(r);
+    expect(r.rosco!.last).toMatchObject({ status: 'passed', playerId: 'p1', song: null });
+  });
+
+  it('solo cuenta como jugadas las canciones que sonaron', () => {
+    const r = room('paralelo', entries('Alfa', 'Beta', 'Ceta'));
+    skipLetter(r);
+    expect(playedSongIds(r)).toEqual(['s0']);
+  });
+
+  it('quien reconecta conserva los puntos de las letras que ganó', () => {
+    const r = room('paralelo', entries('Alfa', 'Beta'));
+    awardLetter(r, 'p1', { title: true, artist: true });
+    r.players[1].id = 'nuevo';
+    renamePlayer(r, 'p1', 'nuevo');
+    skipLetter(r);
+    expect(r.players[1].score).toBe(2);
   });
 });
 

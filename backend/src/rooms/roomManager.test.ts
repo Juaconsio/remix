@@ -552,6 +552,16 @@ describe('pausa', () => {
     expect(rm.nextTurn(room.code).status).toBe('setup');
   });
 
+  it('la revancha del rosco recuerda las canciones que ya sonaron', () => {
+    const lobby = rm.createRoom(`host-${nextHost++}`, 'ana');
+    rm.updateConfig(lobby.code, { mode: 'rosco' });
+    const room = rm.startGame(lobby.code);
+    const heard = room.rosco!.boards[0][0].song!.id;
+    rm.roscoSkip(room.code);
+    expect(rm.returnToLobby(room.code).roscoPlayed).toEqual([heard]);
+    expect(rm.startGame(room.code).rosco!.last).toBeNull();
+  });
+
   it('en el rosco se pausa en cualquier letra y congela las jugadas del host', () => {
     const lobby = rm.createRoom(`host-${nextHost++}`, 'ana');
     rm.joinRoom(lobby.code, 'p-rosco', 'bea');

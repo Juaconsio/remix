@@ -33,3 +33,24 @@ export function TokenChange({ amount }: { amount: 1 | -1 }) {
     </span>
   );
 }
+
+export interface TokenMove {
+  playerId: string;
+  name: string;
+  amount: 1 | -1;
+}
+
+/** Quién ganó o gastó una ficha en la jugada. */
+export function TokenMoves({ moves }: { moves: TokenMove[] }) {
+  if (moves.length === 0) return null;
+  return (
+    <ul className="flex flex-wrap gap-1.5" aria-label="fichas de esta jugada">
+      {moves.map(({ playerId, name, amount }) => (
+        <li key={`${playerId}${amount}`} className={cn('flex items-center gap-2 py-1 pl-2.5 pr-1 text-ground', amount > 0 ? 'bg-success' : 'bg-cream')}>
+          <span className="font-display max-w-24 truncate" style={{ fontSize: 16, fontWeight: 700 }}>{name}</span>
+          <TokenChange amount={amount} />
+        </li>
+      ))}
+    </ul>
+  );
+}

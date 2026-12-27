@@ -168,9 +168,13 @@ describe('partida clásica completa con 3 jugadores', () => {
       expect(revealed.validationResult).toBe(miss === null);
       if (miss === null) expectedScores.set(active.id, expectedScores.get(active.id)! + 1);
 
-      // El resultado espera a game:next; el host puede avanzar aunque no sea su turno.
-      const advancer = turn % 2 === 0 ? active : host;
-      room = await advancer.act('game:next', undefined, (r) => r.status !== 'validating');
+      // El resultado espera al host: el game:next del jugador del turno no hace nada.
+      if (active !== host) active.socket.emit('game:next');
+      if (turn === 1) {
+        const awarded = await host.act('game:token:award', undefined, (r) => r.tokenAwarded);
+        expect(awarded.status).toBe('validating');
+      }
+      room = await host.act('game:next', undefined, (r) => r.status !== 'validating');
     }
 
     expect(new Map(room.players.map((p) => [p.id, p.score]))).toEqual(expectedScores);
@@ -227,6 +231,8 @@ describe('rosco paralelo completo', () => {
       expect(i).toBeLessThan(letters);
     }
     if (guest.room!.status !== 'finished') await guest.next((r) => r.status === 'finished');
+    expect(guest.room!.rosco!.last).toEqual(host.room!.rosco!.last);
+    expect(guest.room!.rosco!.last?.song).not.toBeNull();
 
     const finalBoard = room.rosco!.boards[0];
     expect(finalBoard.every((c) => c.status === 'correct' || c.status === 'wrong')).toBe(true);

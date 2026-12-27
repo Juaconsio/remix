@@ -12,13 +12,14 @@ import { HelpSheet } from '../game/components/HelpSheet';
 import { ScoreRow } from '../game/components/ScoreRow';
 import { TimelineStrip, type StripMark } from '../game/components/TimelineStrip';
 import { Icon } from '../game/components/Icon';
-import { TokenChange, TokenPips } from '../game/components/Tokens';
+import { TokenChange, TokenMoves, TokenPips, type TokenMove } from '../game/components/Tokens';
 import { Tip } from '../game/components/Tip';
 import { useHelpStore, type TipId } from '../store/helpStore';
 import { RevealCloseUp, type RevealVerdict } from '../game/components/RevealCloseUp';
 import { decadeAccent } from '../utils/songColor';
 import { correctPlace, describePlace, nearestFreePlace } from '../utils/timeline';
-import { HELP, STEAL_WINDOW_S, WIN_SCORE } from '../utils/rules';
+import { dropPlace, type DragPoint } from '../utils/dropPlace';
+import { HELP, MAX_TOKENS, STEAL_WINDOW_S, WIN_SCORE } from '../utils/rules';
 
 function useStealCountdown(isStealing: boolean, windowS: number): number {
   const [secondsLeft, setSecondsLeft] = useState(windowS);
@@ -73,7 +74,8 @@ export default function Game() {
   const [browse, setBrowse] = useState<Browse | null>(null);
   const [stealBrowse, setStealBrowse] = useState<Browse | null>(null);
   const [closedRevealId, setClosedRevealId] = useState<string | null>(null);
-  const [dropArmed, setDropArmed] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isOverStrip, setIsOverStrip] = useState(false);
   const [doubtedCardId, setDoubtedCardId] = useState<string | null>(null);
   const seenTips = useHelpStore((s) => s.seenTips);
   const openHelp = useHelpStore((s) => s.open);
@@ -136,6 +138,11 @@ export default function Game() {
 
   const browseMine = (place: number) => setBrowse({ cardId, place: clampPlace(place) });
   const browseSteal = (place: number) => setStealBrowse({ cardId, place: clampPlace(place) });
+  const dragDisc = (point: DragPoint) => {
+    const { place, onStrip } = dropPlace(point, lastPlace);
+    setIsOverStrip(onStrip);
+    if (place !== myPlace) browseMine(place);
+  };
   const browseTo = isPicking ? browseSteal : isBrowsingMine ? browseMine : undefined;
 
   const isHost     = room.hostId === myPlayerId;
@@ -149,13 +156,12 @@ export default function Game() {
   };
 
   const canControlDisc = isBrowsingMine && !missingYouTubeVideo && !displayError;
-  const canDrop = isBrowsingMine && canListen;
   const dropHere = () => {
     activePlayer.stop();
     selectPosition(myPlace);
     placeCard();
   };
-  const handleCrateEnter = canDrop ? dropHere : undefined;
+  const handleCrateEnter = isBrowsingMine && canListen ? dropHere : undefined;
 
   const togglePlay = canControlDisc ? (activePlayer.isPlaying ? activePlayer.stop : activePlayer.play) : undefined;
   const playLabel = activePlayer.isPlaying ? 'parar la canción' : 'escuchar la canción';
@@ -221,29 +227,31 @@ export default function Game() {
     ? room.paused ? 'en pausa.' : 'esperando al resto…'
     : `esperando a ${currentPlayer.name}…`;
 
+  const tokenMoves: TokenMove[] = !isRevealed ? [] : [
+    ...room.steals
+      .filter((s) => s.position !== null)
+      .map((s) => ({ playerId: s.playerId, name: s.playerId === myPlayerId ? 'tú' : nameOf(s.playerId) ?? '?', amount: -1 as const })),
+    ...(room.tokenAwarded ? [{ playerId: currentPlayer.id, name: isActivePlayer ? 'tú' : currentPlayer.name, amount: 1 as const }] : []),
+  ];
+
   const revealActions = isRevealed && (
     <>
-      {isHost && (
-        room.tokenAwarded ? (
-          <p className="font-label opacity-60 flex items-center gap-2"><Icon name="si" className="size-4" /> {currentPlayer.name} ganó una ficha</p>
-        ) : (
-          <button
-            onClick={awardToken}
-            aria-label={`${currentPlayer.name} dijo título y artista: gana 1 ficha`}
-            className="btn btn-cream btn-small"
-          >
-            <span className="truncate">{currentPlayer.name} dijo</span>
-            <span className="flex shrink-0 items-center gap-1"><Icon name="nota" /><Icon name="persona" /></span>
-            <TokenChange amount={1} />
-          </button>
-        )
+      <TokenMoves moves={tokenMoves} />
+      {isHost && !room.tokenAwarded && currentPlayer.tokens < MAX_TOKENS && (
+        <button onClick={awardToken} className="btn btn-cream btn-small">
+          <span className="flex min-w-0 gap-[0.3em]">
+            {isActivePlayer ? 'dije' : <><span className="truncate">{currentPlayer.name}</span> dijo</>}
+            <span className="shrink-0">título y artista</span>
+          </span>
+          <TokenChange amount={1} />
+        </button>
       )}
-      {isActivePlayer || isHost ? (
+      {isHost ? (
         <button onClick={nextTurn} className="btn btn-signal">
           {isLastTurn ? 'ver resultados.' : 'siguiente.'}
         </button>
       ) : (
-        <p className="font-label opacity-60">esperando a {currentPlayer.name}…</p>
+        <p className="font-label opacity-60">esperando a {nameOf(room.hostId) ?? 'el host'}…</p>
       )}
     </>
   );
@@ -266,6 +274,7 @@ export default function Game() {
       focus={cratePosition}
       highlightId={isRevealed && room.validationResult ? card?.id : undefined}
       onPick={browseTo}
+      still={isDragging && isOverStrip}
     />
   );
   const nextTip = (...ids: TipId[]) => ids.find((id) => !seenTips.includes(id)) ?? null;
@@ -297,8 +306,8 @@ export default function Game() {
         onPositionChange={browseTo}
         onConfirm={handleCrateEnter}
         browsable={!!browseTo}
-        opened={discInCrate || (dropArmed && isBrowsingMine)}
-        callout={dropArmed && isBrowsingMine ? describePlace(timeline, myPlace) : null}
+        opened={discInCrate || (isDragging && isBrowsingMine)}
+        callout={isDragging && isBrowsingMine ? describePlace(timeline, myPlace) : null}
         title={isActivePlayer ? 'tu caja' : `caja de ${currentPlayer.name}`}
         note={
           <span className="flex items-center gap-4">
@@ -333,8 +342,8 @@ export default function Game() {
             spinning={activePlayer.isPlaying}
             onTap={togglePlay}
             tapLabel={playLabel}
-            onDrop={canDrop && canControlDisc ? dropHere : undefined}
-            onArmedChange={setDropArmed}
+            onDrag={canControlDisc ? dragDisc : undefined}
+            onArmedChange={setIsDragging}
           >
             {discLabel}
           </CrateDisc>
