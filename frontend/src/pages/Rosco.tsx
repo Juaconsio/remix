@@ -76,7 +76,8 @@ export default function Rosco() {
   const canPlayDisc = isHost && !!activeCell && !isPaused;
   const togglePlay = activePlayer.isPlaying ? activePlayer.stop : activePlayer.play;
 
-  const streakDots = '●'.repeat(streak) + '○'.repeat(MAX_STREAK - streak);
+  const isSolo = room.players.length === 1;
+  const streakDots = isSolo ? '' : '●'.repeat(streak) + '○'.repeat(MAX_STREAK - streak);
   const subtitle = !activeCell
     ? 'se acabaron las letras.'
     : subMode === 'turnos'

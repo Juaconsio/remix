@@ -195,6 +195,9 @@ export default function Lobby() {
 
   if (!room) return null;
 
+  // El rosco se puede jugar a solas; el clásico necesita a alguien que robe.
+  const canStart = room.config.mode === 'rosco' || room.players.length >= 2;
+
   return (
     <main className="flex flex-col px-5 pt-4 max-w-107.5 mx-auto bg-bg text-ink min-h-dvh">
       <div className="flex items-center justify-between">
@@ -249,8 +252,8 @@ export default function Lobby() {
         <>
           <HostSettings config={room.config} updateConfig={updateConfig} />
           <div className="sticky bottom-0 mt-auto -mx-5 px-5 pt-3 pb-safe bg-bg">
-            <button onClick={startGame} disabled={room.players.length < 2} className="btn btn-signal">
-              {room.players.length < 2 ? 'espera más jugadores.' : 'empezar partida.'}
+            <button onClick={startGame} disabled={!canStart} className="btn btn-signal">
+              {canStart ? 'empezar partida.' : 'espera más jugadores.'}
             </button>
           </div>
         </>
