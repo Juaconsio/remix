@@ -232,6 +232,17 @@ describe('modo por turnos', () => {
     expect(r.status).toBe('finished');
   });
 
+  it('una sola persona juega el rosco completo, con pasadas y fallos', () => {
+    const r = room('turnos', entries('Alfa', 'Beta', 'Ceta', 'Delta', 'Eco'), ['ana']);
+    pasapalabra(r);
+    for (let i = 0; i < 3; i++) answerCorrect(r, { title: true, artist: false });
+    answerWrong(r);
+    expect(r).toMatchObject({ status: 'round_active', currentPlayerIndex: 0 });
+    answerCorrect(r, { title: true, artist: false });
+    expect(r).toMatchObject({ status: 'finished' });
+    expect(r.players[0].score).toBe(4);
+  });
+
   it('quien completa su rosco cede el turno', () => {
     const r = room('turnos', entries('Alfa'));
     answerCorrect(r, { title: true, artist: false });

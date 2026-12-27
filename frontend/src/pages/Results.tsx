@@ -54,7 +54,7 @@ export default function Results() {
           {isTie ? 'empate.' : `${winner.name}.`}
         </h1>
         <p className="font-display mt-3" style={{ fontSize: 20, fontWeight: 700, lineHeight: 1.15 }}>
-          {isTie ? `${listNames(tiedForFirst.map((p) => p.name))} con ${points}.` : `gana con ${points}.`}
+          {isTie ? `${listNames(tiedForFirst.map((p) => p.name))} con ${points}.` : `${ranked.length === 1 ? 'hizo' : 'gana con'} ${points}.`}
         </p>
       </motion.div>
 

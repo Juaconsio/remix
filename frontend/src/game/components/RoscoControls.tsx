@@ -34,7 +34,9 @@ function AwardButtons({ cell, disabled, onPick }: { cell: RoscoCell; disabled?: 
 }
 
 export function RoscoControls({ subMode, cell, players, onAward, onSkip, onCorrect, onWrong, onPass }: RoscoControlsProps) {
-  const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
+  const isSolo = players.length === 1;
+  const [pickedPlayerId, setPickedPlayerId] = useState<string | null>(null);
+  const selectedPlayerId = isSolo ? players[0].id : pickedPlayerId;
   const [answerShown, setAnswerShown] = useState(false);
 
   return (
@@ -53,38 +55,42 @@ export function RoscoControls({ subMode, cell, players, onAward, onSkip, onCorre
         </>
       ) : (
         <>
-          <p className="font-label" id="rosco-quien">1. ¿quién acertó?</p>
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-labelledby="rosco-quien">
-            {players.map((p) => (
-              <button
-                key={p.id}
-                role="radio"
-                aria-checked={selectedPlayerId === p.id}
-                onClick={() => setSelectedPlayerId(p.id)}
-                className={cn('btn btn-small w-auto grow px-4', selectedPlayerId === p.id ? 'btn-cream' : 'btn-tone')}
-              >
-                {p.name}
-              </button>
-            ))}
-          </div>
-          <p className={cn('font-label', !selectedPlayerId && 'opacity-55')}>2. ¿qué acertó?</p>
+          {!isSolo && (
+            <>
+              <p className="font-label" id="rosco-quien">1. ¿quién acertó?</p>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-labelledby="rosco-quien">
+                {players.map((p) => (
+                  <button
+                    key={p.id}
+                    role="radio"
+                    aria-checked={selectedPlayerId === p.id}
+                    onClick={() => setPickedPlayerId(p.id)}
+                    className={cn('btn btn-small w-auto grow px-4', selectedPlayerId === p.id ? 'btn-cream' : 'btn-tone')}
+                  >
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+              <p className={cn('font-label', !selectedPlayerId && 'opacity-55')}>2. ¿qué acertó?</p>
+            </>
+          )}
           <AwardButtons
             cell={cell}
             disabled={!selectedPlayerId}
             onPick={(award) => {
               if (!selectedPlayerId) return;
               onAward(selectedPlayerId, award);
-              setSelectedPlayerId(null);
+              setPickedPlayerId(null);
             }}
           />
           <button
             onClick={() => {
               onSkip();
-              setSelectedPlayerId(null);
+              setPickedPlayerId(null);
             }}
             className="btn btn-tone btn-small"
           >
-            <Icon name="saltar" /> nadie acertó
+            <Icon name="saltar" /> {isSolo ? 'no la sé' : 'nadie acertó'}
           </button>
         </>
       )}
