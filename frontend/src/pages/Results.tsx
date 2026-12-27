@@ -5,6 +5,7 @@ import { useSocket } from '../hooks/useSocket';
 import { SIGNAL_ACCENT } from '../utils/songColor';
 import { EASE_OUT } from '../utils/motion';
 import { cn } from '../utils/cn';
+import { LastPlay } from '../game/components/LastPlay';
 import { Vinyl } from '../game/components/Vinyl';
 
 const LONG_NAME = 9;
@@ -75,6 +76,13 @@ export default function Results() {
           );
         })}
       </ol>
+
+      {room.rosco?.last && (
+        <div className="relative -mx-5 mt-6">
+          <p className="font-label px-5 pb-2 opacity-70">última letra</p>
+          <LastPlay play={room.rosco.last} players={room.players} />
+        </div>
+      )}
 
       <div className="relative flex flex-col gap-2 mt-8">
         {room.hostId === myPlayerId ? (

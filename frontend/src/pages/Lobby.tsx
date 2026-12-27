@@ -6,6 +6,7 @@ import { useSocket } from '../hooks/useSocket';
 import type { MusicProvider } from '../types/game';
 import type { AudioOutput, GameMode, RoomConfig, RoscoSubMode } from '../types/socket';
 import { SettingsTrigger } from '../game/components/SettingsTrigger';
+import { SUMMARY } from '../utils/rules';
 import { cn } from '../utils/cn';
 
 const PACKS = [
@@ -153,6 +154,29 @@ function HostSettings({
   );
 }
 
+function GuestBriefing({ config }: { config: RoomConfig }) {
+  const mode = MODES.find((m) => m.id === config.mode);
+  const detail = config.mode === 'rosco'
+    ? SUB_MODES.find((s) => s.id === config.roscoSubMode)
+    : PACKS.find((p) => p.id === config.packId);
+
+  return (
+    <section className="pb-safe">
+      <SectionLabel>van a jugar {mode?.name}.</SectionLabel>
+      {detail && <p className="font-label text-muted">{detail.name} · {detail.description}</p>}
+      <ol className="flex flex-col gap-1 mt-3">
+        {SUMMARY[config.mode].map((rule, i) => (
+          <li key={rule} className="flex gap-3 bg-tint px-4 py-3 font-label">
+            <span className="font-display text-signal" style={{ fontSize: 17, lineHeight: 1 }}>{i + 1}</span>
+            {rule}
+          </li>
+        ))}
+      </ol>
+      <p className="font-display mt-6" style={{ fontSize: 20 }} aria-live="polite">esperando al host…</p>
+    </section>
+  );
+}
+
 export default function Lobby() {
   const navigate   = useNavigate();
   const { room, myPlayerId, updateConfig, startGame } = useSocket();
@@ -180,7 +204,7 @@ export default function Lobby() {
 
       <div className="mt-8 mb-10">
         <p className="font-label text-muted">código de sala</p>
-        <p className="font-year" style={{ fontSize: 'clamp(64px, 24vw, 96px)', lineHeight: 0.95 }}>{room.code}</p>
+        <p className="font-year" style={{ fontSize: 'clamp(64px, 24vw, 96px)', lineHeight: 0.95, letterSpacing: '0.06em' }}>{room.code}</p>
         <p className="font-display mt-1" style={{ fontSize: 19, fontWeight: 700 }}>compártelo con la mesa.</p>
         <div className="mt-5 flex items-center gap-4">
           <QRCodeSVG
@@ -231,7 +255,7 @@ export default function Lobby() {
           </div>
         </>
       ) : (
-        <p className="font-display pb-safe" style={{ fontSize: 20 }}>esperando al host…</p>
+        <GuestBriefing config={room.config} />
       )}
     </main>
   );

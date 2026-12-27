@@ -69,10 +69,21 @@ scoring and the other two go back into the deck. Whoever has not picked when the
 ends gets one of their options at random.
 
 Each turn the active player emits `game:flip` (draws a card) → `game:select` (picks a
-timeline position) → `game:place` (confirms). The reveal stays on screen until the active
-player or the host emits `game:next`: the result is when the table reacts.
+timeline position) → `game:place` (confirms). The reveal stays on screen until the host emits
+`game:next`: the result is when the table reacts, and only the host knows whether the player
+earned the token (`game:token:award`).
 `game:skip` discards the current card. A correct placement scores 1; the game ends when a
 player reaches 7 or the deck runs out.
+
+After `game:place` the room goes through `stealing`: everyone else with tokens answers whether
+they believe the placement. Believing emits `game:steal:pass`; doubting is client-only until
+the player picks a place, and only `game:steal` spends the token. `game:steal:doubt` just makes
+sure the doubter has 10 s left to pick, once per player. The window is
+`room.stealWindowMs`: 10 s, or 20 s while someone deciding has never faced a steal
+(`player.knowsSteal`).
+
+Rules are taught by one-time tips (`Tip`, `helpStore.seenTips`); the full text per mode is
+`HELP` in `frontend/src/utils/rules.ts`, which also mirrors the backend's rule constants.
 
 Drawing and listening are one tap: the client emits `game:flip` and starts `room.deck[0]` in
 the same handler, so playback stays inside the user gesture. Hiding the deck from clients
@@ -86,15 +97,20 @@ host (when the host has the turn, it plays locally and nothing is relayed). Room
 
 ### Rosco
 
-`game:start` builds `room.rosco.boards` from `roscoPacks.ts`: one shared board in `paralelo`,
-one per player in `turnos`. The room stays in `round_active` until every board is done.
+`game:start` draws `room.rosco.boards` with `dealBoards()` (`roscoPacks.ts`): one shared board
+in `paralelo`, one per player in `turnos`. Boards share the letters and never a song, so a
+letter without a song for everyone is left out. `room.roscoPlayed` keeps what the table already
+heard and the rematch prefers the rest. The room stays in `round_active` until every board is done.
 
 The host both plays and judges: only they emit `rosco:*`, and only they receive the answers.
 `publicRoom.ts` sets `song` to `null` on every unresolved cell for everyone else.
 Audio plays only on the host's device: `audioOutput` does not apply, because relaying the
 track (or the pack's `/api/youtube/playlist-map`) would hand the answer to everyone else.
 
-In `turnos`, a hit keeps the turn and a miss or *pasapalabra* passes it; passed letters come
+`room.rosco.last` is the letter just judged, shown to everyone with its answer; a passed letter
+carries no song because it comes back.
+
+In `turnos`, a hit keeps the turn (up to `MAX_STREAK`, mirrored in `rules.ts`) and a miss or *pasapalabra* passes it; passed letters come
 back on the next lap. Disconnected players are skipped and their board no longer blocks the
 end of the game.
 

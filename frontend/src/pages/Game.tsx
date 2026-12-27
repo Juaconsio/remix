@@ -3,55 +3,47 @@ import { useNavigate } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import { useSocket } from '../hooks/useSocket';
 import { useGameAudio } from '../hooks/useGameAudio';
+import { useTapGuard } from '../hooks/useTapGuard';
 import { GameHeader } from '../game/components/GameHeader';
 import { CrateDisc, PlayIcon, VinylCrate, type CrateMarker } from '../game/components/VinylCrate';
 import { PregameOverlay } from '../game/components/PregameOverlay';
 import { PauseOverlay } from '../game/components/PauseOverlay';
 import { StepTrack } from '../game/components/StepTrack';
 import { HelpSheet } from '../game/components/HelpSheet';
-import { useHelpStore } from '../store/helpStore';
+import { ScoreRow } from '../game/components/ScoreRow';
+import { TimelineStrip, type StripMark } from '../game/components/TimelineStrip';
+import { Icon } from '../game/components/Icon';
+import { TokenChange, TokenMoves, TokenPips, type TokenMove } from '../game/components/Tokens';
+import { Tip } from '../game/components/Tip';
+import { useHelpStore, type TipId } from '../store/helpStore';
 import { RevealCloseUp, type RevealVerdict } from '../game/components/RevealCloseUp';
 import { decadeAccent } from '../utils/songColor';
-import type { Song } from '../types/game';
+import { correctPlace, describePlace, nearestFreePlace } from '../utils/timeline';
+import { dropPlace, type DragPoint } from '../utils/dropPlace';
+import { HELP, MAX_TOKENS, STEAL_WINDOW_S, WIN_SCORE } from '../utils/rules';
 
-const WIN_SCORE = 7; // espejo de WIN_SCORE en backend/src/rooms/roomManager.ts
-const STARTING_TOKENS = 2; // espejo de STARTING_TOKENS en backend/src/rooms/roomManager.ts
-const MAX_TOKENS = 5; // espejo de MAX_TOKENS en backend/src/rooms/roomManager.ts
-const STEAL_WINDOW_S = 10; // espejo de STEAL_WINDOW_MS en backend/src/rooms/roomManager.ts
-
-function useStealCountdown(isStealing: boolean): number {
-  const [secondsLeft, setSecondsLeft] = useState(STEAL_WINDOW_S);
+// El plazo solo sirve para notar que el reloj partió de nuevo: la hora del servidor puede no calzar con la del celular.
+function useStealCountdown(deadline: number | null, windowS: number): number {
+  const [secondsLeft, setSecondsLeft] = useState(windowS);
   useEffect(() => {
-    if (!isStealing) return;
-    setSecondsLeft(STEAL_WINDOW_S);
+    if (deadline === null) return;
+    setSecondsLeft(windowS);
     const timer = setInterval(() => setSecondsLeft((s) => Math.max(0, s - 1)), 1000);
     return () => clearInterval(timer);
-  }, [isStealing]);
+  }, [deadline, windowS]);
   return secondsLeft;
 }
 
-function describePlace(timeline: Song[], place: number): string {
-  const before = timeline[place - 1];
-  const after = timeline[place];
-  if (!before && !after) return 'tu caja está vacía.';
-  if (!before) return `antes de ${after.year}.`;
-  if (!after) return `después de ${before.year}.`;
-  return `entre ${before.year} y ${after.year}.`;
-}
-
-function nearestFreePlace(from: number, last: number, taken: number[]): number {
-  for (let step = 0; step <= last; step++) {
-    for (const place of [from + step, from - step]) {
-      if (place >= 0 && place <= last && !taken.includes(place)) return place;
-    }
-  }
-  return from;
-}
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 const BROWSE_ROW = 'grid grid-cols-[4rem_1fr_4rem] gap-2';
 const ARROW = 'btn btn-tone text-[28px]';
+
+const TIPS: Record<TipId, string> = {
+  objetivo: `saca un disco, escúchalo y ubícalo por año. gana quien llega a ${WIN_SCORE}.`,
+  ubicar: 'toca el hueco donde crees que va: lo antiguo a la izquierda, lo nuevo a la derecha.',
+  fichas: 'di título y artista en voz alta antes de dejarlo: si aciertas, el host te da 1 ficha.',
+  esperar: 'piensa dónde lo pondrías tú: si se equivoca, le puedes robar el disco.',
+  robar: 'si se equivocó y tú aciertas el lugar, el disco es tuyo. la ficha se gasta igual.',
+};
 
 interface Browse {
   cardId: string;
@@ -62,7 +54,7 @@ export default function Game() {
   const navigate = useNavigate();
   const {
     room, myPlayerId, flipCard, selectPosition, placeCard, skipCard, nextTurn, confirmPregame, skipPregame,
-    stealCard, passSteal, awardToken, resumeGame,
+    stealCard, passSteal, doubtSteal, awardToken, resumeGame,
   } = useSocket();
   const isActivePlayer = room?.players[room.currentPlayerIndex]?.id === myPlayerId;
   const {
@@ -79,19 +71,21 @@ export default function Game() {
   } = useGameAudio(room, { card: room?.currentCard ?? null, canPlay: isActivePlayer });
 
   const isStealing = room?.status === 'stealing';
-  const secondsLeft = useStealCountdown(isStealing);
+  const stealWindowS = room ? room.stealWindowMs / 1000 : STEAL_WINDOW_S;
+  const secondsLeft = useStealCountdown(room?.stealDeadline ?? null, stealWindowS);
   const [browse, setBrowse] = useState<Browse | null>(null);
   const [stealBrowse, setStealBrowse] = useState<Browse | null>(null);
   const [closedRevealId, setClosedRevealId] = useState<string | null>(null);
-  const [dropArmed, setDropArmed] = useState(false);
-  const helpSeen = useHelpStore((s) => s.seen);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isOverStrip, setIsOverStrip] = useState(false);
+  const [doubtedCardId, setDoubtedCardId] = useState<string | null>(null);
+  const seenTips = useHelpStore((s) => s.seenTips);
   const openHelp = useHelpStore((s) => s.open);
 
-  // La primera vez que alguien llega a su primer turno, la ayuda memoria se abre sola.
-  const pregameOver = room?.status === 'setup' && !room.pregameReadyIds;
-  useEffect(() => {
-    if (pregameOver && !helpSeen) openHelp();
-  }, [pregameOver, helpSeen, openHelp]);
+  const guard = useTapGuard([
+    room?.status, room?.currentCard?.id, room?.tokenAwarded, hasListened, doubtedCardId,
+    !!displayError, missingYouTubeVideo,
+  ].join());
 
   useEffect(() => {
     if (!room) { navigate('/'); return; }
@@ -119,6 +113,7 @@ export default function Game() {
 
   const myDecision = room.steals.find((s) => s.playerId === myPlayerId);
   const canSteal   = isStealing && !isActivePlayer && !!myPlayer && myPlayer.tokens > 0 && !myDecision;
+  const isPicking  = canSteal && doubtedCardId === card?.id;
   const canPaySkip = isActivePlayer && !!myPlayer && myPlayer.tokens > 0;
 
   const myPlace    = browse?.cardId === cardId ? browse.place : restingPlace;
@@ -141,16 +136,21 @@ export default function Game() {
     ? restingPlace
     : room.validationResult
     ? room.selectedPosition ?? restingPlace
-    : timeline.filter((song) => song.year < card.year).length;
+    : correctPlace(timeline, card.year);
 
-  const discInCrate = room.selectedPosition !== null && (room.status === 'round_active' || (isStealing && !canSteal));
+  const discInCrate = room.selectedPosition !== null && (room.status === 'round_active' || (isStealing && !isPicking));
   const isBrowsingMine = isChoosing && room.selectedPosition === null;
 
-  const cratePosition = isRevealed ? revealedPlace : canSteal ? stealPlace : isBrowsingMine ? myPlace : restingPlace;
+  const cratePosition = isRevealed ? revealedPlace : isPicking ? stealPlace : isBrowsingMine ? myPlace : restingPlace;
 
   const browseMine = (place: number) => setBrowse({ cardId, place: clampPlace(place) });
   const browseSteal = (place: number) => setStealBrowse({ cardId, place: clampPlace(place) });
-  const browseTo = canSteal ? browseSteal : isBrowsingMine ? browseMine : undefined;
+  const dragDisc = (point: DragPoint) => {
+    const { place, onStrip } = dropPlace(point, lastPlace);
+    setIsOverStrip(onStrip);
+    if (place !== myPlace) browseMine(place);
+  };
+  const browseTo = isPicking ? browseSteal : isBrowsingMine ? browseMine : undefined;
 
   const isHost     = room.hostId === myPlayerId;
   const isLastTurn = room.deck.length === 0 || room.players.some((p) => p.score >= WIN_SCORE);
@@ -163,19 +163,28 @@ export default function Game() {
   };
 
   const canControlDisc = isBrowsingMine && !missingYouTubeVideo && !displayError;
-  const canDrop = isBrowsingMine && canListen;
   const dropHere = () => {
     activePlayer.stop();
     selectPosition(myPlace);
     placeCard();
   };
-  const handleCrateEnter = canDrop ? dropHere : undefined;
+  const handleCrateEnter = isBrowsingMine && canListen ? dropHere : undefined;
 
   const togglePlay = canControlDisc ? (activePlayer.isPlaying ? activePlayer.stop : activePlayer.play) : undefined;
   const playLabel = activePlayer.isPlaying ? 'parar la canción' : 'escuchar la canción';
   const discLabel = isBrowsingMine ? <PlayIcon playing={activePlayer.isPlaying} /> : '¿?';
 
   const stealWinnerName = nameOf(room.stealWinnerId);
+  const stripMarks: StripMark[] = [];
+  if (isRevealed && card && !room.validationResult) {
+    stripMarks.push({ position: revealedPlace, label: `${card.year}`, tone: 'success' });
+    if (room.selectedPosition !== null) stripMarks.push({ position: room.selectedPosition, label: `${initialOf(currentPlayer.id)} ✕`, tone: 'signal' });
+  } else if (isBrowsingMine) {
+    stripMarks.push({ position: myPlace, label: 'aquí', tone: 'signal' });
+  } else if (isStealing) {
+    markers.forEach((m, i) => stripMarks.push({ ...m, tone: i === 0 && !isPicking ? 'signal' : 'cream' }));
+    if (isPicking && !stealSpotTaken) stripMarks.push({ position: stealPlace, label: 'aquí', tone: 'signal' });
+  }
 
   const title = isRevealed && card
     ? card.title
@@ -184,22 +193,28 @@ export default function Game() {
   const subtitle = isRevealed && card
     ? card.artist
     : isStealing
-    ? `${isActivePlayer ? '¿te la roban?' : canSteal ? '¿la robas?' : 'robando…'} ${secondsLeft}s`
+    ? `${isActivePlayer ? '¿te la roban?' : canSteal ? '¿le crees?' : 'robando…'} ${secondsLeft}s`
     : room.status === 'round_active'
     ? isActivePlayer ? '¿de qué año es?' : 'escucha y piensa.'
     : isActivePlayer ? 'ubícalo por año.' : 'se viene un disco.';
 
-  const placeText = isRevealed && card
-    ? room.validationResult
-      ? 'correcto. se queda en la caja.'
-      : stealWinnerName
-      ? `${stealWinnerName} la robó.`
-      : `era de ${card.year}. se va.`
+  const verdict: RevealVerdict | null = !isRevealed || !card
+    ? null
+    : room.validationResult
+    ? { title: isActivePlayer ? 'correcto.' : `${currentPlayer.name} acertó.`, scored: true }
+    : stealWinnerName
+    ? { title: room.stealWinnerId === myPlayerId ? 'la robaste.' : `${stealWinnerName} la robó.`, scored: true }
+    : { title: 'no era ahí.', scored: false };
+
+  const placeText = verdict
+    ? verdict.title
     : isStealing
-    ? canSteal
+    ? canSteal && !isPicking
+      ? `${currentPlayer.name} dice: ${describePlace(timeline, room.selectedPosition ?? restingPlace)}. ¿le crees?`
+      : isPicking
       ? stealSpotTaken
         ? 'ese lugar ya está tomado.'
-        : `tu apuesta: ${describePlace(timeline, stealPlace)}`
+        : '¿dónde va entonces?'
       : isActivePlayer
       ? 'los demás deciden si roban…'
       : myDecision?.position != null
@@ -208,47 +223,48 @@ export default function Game() {
       ? 'sin fichas para robar.'
       : 'esperando al resto…'
     : isChoosing
-    ? displayError ?? `el disco va ${describePlace(timeline, isBrowsingMine ? myPlace : restingPlace)}`
+    ? displayError ?? '¿dónde va?'
     : room.status === 'round_active'
     ? room.selectedPosition === null
       ? 'hojeando…'
-      : `${currentPlayer.name} lo puso ${describePlace(timeline, room.selectedPosition)}`
+      : `${currentPlayer.name} lo puso ${describePlace(timeline, room.selectedPosition)}.`
     : canDraw
     ? 'toca el disco o el botón para sacarlo.'
     : isActivePlayer
     ? room.paused ? 'en pausa.' : 'esperando al resto…'
     : `esperando a ${currentPlayer.name}…`;
 
-  const verdict: RevealVerdict | null = !isRevealed || !card
-    ? null
-    : room.validationResult
-    ? { title: 'correcto.', detail: isActivePlayer ? 'se queda en tu caja.' : `se queda en la caja de ${currentPlayer.name}.`, scored: true }
-    : stealWinnerName
-    ? { title: `${stealWinnerName} la robó.`, detail: `era de ${card.year}. se va a su caja.`, scored: true }
-    : { title: 'no era ahí.', detail: `era de ${card.year}. se va.`, scored: false };
+  const tokenMoves: TokenMove[] = !isRevealed ? [] : [
+    ...room.steals
+      .filter((s) => s.position !== null)
+      .map((s) => ({ playerId: s.playerId, name: s.playerId === myPlayerId ? 'tú' : nameOf(s.playerId) ?? '?', amount: -1 as const })),
+    ...(room.tokenAwarded ? [{ playerId: currentPlayer.id, name: isActivePlayer ? 'tú' : currentPlayer.name, amount: 1 as const }] : []),
+  ];
+
+  const asksForToken = isHost && !room.tokenAwarded && currentPlayer.tokens < MAX_TOKENS;
 
   const revealActions = isRevealed && (
     <>
-      {isHost && (
-        room.tokenAwarded ? (
-          <p className="font-label opacity-60">ficha para {currentPlayer.name} ✓</p>
-        ) : (
-          <button onClick={awardToken} className="btn btn-cream btn-small">
-            {currentPlayer.name} la nombró · +1 ficha
+      <TokenMoves moves={tokenMoves} />
+      {asksForToken && (
+        <>
+          <p className="font-display" style={{ fontSize: 18, lineHeight: 1.15 }}>
+            {isActivePlayer ? '¿dijiste título y artista?' : `¿${currentPlayer.name} dijo título y artista?`}
+          </p>
+          <button onClick={() => guard(awardToken)} className="btn btn-cream btn-small">
+            <Icon name="si" /> sí <TokenChange amount={1} />
           </button>
-        )
+        </>
       )}
-      {isActivePlayer || isHost ? (
-        <button onClick={nextTurn} className="btn btn-signal">
-          {isLastTurn ? 'ver resultados.' : 'siguiente.'}
+      {isHost ? (
+        <button onClick={() => guard(nextTurn)} className="btn btn-signal">
+          {asksForToken && 'no, '}{isLastTurn ? 'ver resultados.' : 'siguiente.'}
         </button>
       ) : (
-        <p className="font-label opacity-60">esperando a {currentPlayer.name}…</p>
+        <p className="font-label opacity-60">esperando a {nameOf(room.hostId) ?? 'el host'}…</p>
       )}
     </>
   );
-
-  const gestureCue = canControlDisc && canListen ? 'elige el lugar con ‹ › o deslizando la caja.' : null;
 
   const turnSteps = ['sacar', 'escuchar', 'ubicar'];
   const turnStep = canDraw
@@ -260,22 +276,39 @@ export default function Game() {
     : isChoosing
     ? 2
     : null;
-  const stealSteps = ['elige un lugar', 'robar o no'];
-  const stealStep = canSteal ? 0 : null;
-  const stealCost = canSteal
-    ? `${currentPlayer.name} la puso ${describePlace(timeline, room.selectedPosition ?? restingPlace)} si falló y aciertas primero, el disco pasa a tu caja. la ficha se gasta igual.`
+  const showsStrip = room.status !== 'setup' && !displayError && !missingYouTubeVideo;
+  const strip = showsStrip && (
+    <TimelineStrip
+      songs={timeline}
+      marks={stripMarks}
+      focus={cratePosition}
+      highlightId={isRevealed && room.validationResult ? card?.id : undefined}
+      onPick={browseTo}
+      still={isDragging && isOverStrip}
+    />
+  );
+  const nextTip = (...ids: TipId[]) => ids.find((id) => !seenTips.includes(id)) ?? null;
+  const tip = canDraw
+    ? nextTip('objetivo')
+    : canControlDisc && canListen
+    ? nextTip('ubicar', 'fichas')
+    : room.status === 'round_active' && !isActivePlayer
+    ? nextTip('esperar')
+    : canSteal && !isPicking
+    ? nextTip('robar')
     : null;
 
   const hint = window.matchMedia('(pointer: coarse)').matches ? 'desliza para hojear' : 'arrastra o usa las flechas';
 
   return (
-    <main className="relative min-h-dvh max-w-107.5 mx-auto grid grid-cols-1 grid-rows-[auto_minmax(17.5rem,1fr)_auto] bg-ground text-cream">
+    <main className="relative min-h-dvh max-w-107.5 mx-auto grid grid-cols-1 grid-rows-[auto_auto_minmax(15rem,1fr)_auto] bg-ground text-cream">
       <GameHeader
         title={title}
         subtitle={subtitle}
-        stats={[plural(room.deck.length, 'disco', 'discos')]}
         onHelp={openHelp}
       />
+
+      <ScoreRow players={room.players} turnPlayerId={currentPlayer.id} goal={WIN_SCORE} />
 
       <VinylCrate
         songs={timeline}
@@ -283,14 +316,21 @@ export default function Game() {
         onPositionChange={browseTo}
         onConfirm={handleCrateEnter}
         browsable={!!browseTo}
-        opened={discInCrate || (dropArmed && isBrowsingMine)}
-        callout={dropArmed && isBrowsingMine ? describePlace(timeline, myPlace) : null}
+        opened={discInCrate || (isDragging && isBrowsingMine)}
+        callout={isDragging && isBrowsingMine ? describePlace(timeline, myPlace) : null}
         title={isActivePlayer ? 'tu caja' : `caja de ${currentPlayer.name}`}
-        note={`${plural(currentPlayer.score, 'pt', 'pts')} · ${plural(currentPlayer.tokens, 'ficha', 'fichas')}`}
+        note={
+          <span className="flex items-center gap-4">
+            <TokenPips count={currentPlayer.tokens} />
+            <span className="flex items-center gap-1.5" role="img" aria-label={`quedan ${room.deck.length} discos en el mazo`}>
+              <Icon name="mazo" className="size-4" />{room.deck.length}
+            </span>
+          </span>
+        }
         hint={hint}
         markers={markers}
         accessibleName={isActivePlayer ? 'lugar en tu caja' : `lugar en la caja de ${currentPlayer.name}`}
-        describePosition={(place) => describePlace(timeline, place)}
+        describePosition={(place) => `${describePlace(timeline, place)}.`}
       >
         {isRevealed && card ? (
           <CrateDisc state="fuera" accent={decadeAccent(card.year)}>
@@ -301,7 +341,7 @@ export default function Game() {
         ) : room.status === 'setup' ? (
           <CrateDisc
             state={canDraw ? 'asomado' : 'esperando'}
-            onTap={canDraw ? drawAndPlay : undefined}
+            onTap={canDraw ? () => guard(drawAndPlay) : undefined}
             tapLabel="sacar disco"
           >
             ¿?
@@ -312,8 +352,8 @@ export default function Game() {
             spinning={activePlayer.isPlaying}
             onTap={togglePlay}
             tapLabel={playLabel}
-            onDrop={canDrop && canControlDisc ? dropHere : undefined}
-            onArmedChange={setDropArmed}
+            onDrag={canControlDisc ? dragDisc : undefined}
+            onArmedChange={setIsDragging}
           >
             {discLabel}
           </CrateDisc>
@@ -325,22 +365,23 @@ export default function Game() {
           <div className="h-1 bg-tono-2" role="presentation">
             <div
               className="h-full bg-signal transition-[width] duration-1000 ease-linear"
-              style={{ width: `${(secondsLeft / STEAL_WINDOW_S) * 100}%` }}
+              style={{ width: `${(secondsLeft / stealWindowS) * 100}%` }}
             />
           </div>
         )}
         <p className="font-display min-h-6" style={{ fontSize: 20, lineHeight: 1.1 }} aria-live="polite">
           {placeText}
         </p>
-        {turnStep !== null && <StepTrack steps={turnSteps} current={turnStep} />}
-        {stealStep !== null && <StepTrack steps={stealSteps} current={stealStep} />}
+        {strip}
+        {tip && <Tip id={tip}>{TIPS[tip]}</Tip>}
+        {turnStep !== null && !(canControlDisc && canListen) && <StepTrack steps={turnSteps} current={turnStep} />}
 
         {canDraw && (
-          <button onClick={drawAndPlay} className="btn btn-signal">sacar disco.</button>
+          <button onClick={() => guard(drawAndPlay)} className="btn btn-signal">sacar disco.</button>
         )}
 
         {isChoosing && (missingYouTubeVideo || !!displayError) && (
-          <button onClick={() => skipCard(false)} className="btn btn-cream">saltar canción.</button>
+          <button onClick={() => guard(() => skipCard(false))} className="btn btn-cream">saltar canción.</button>
         )}
 
         {canControlDisc && (
@@ -348,16 +389,15 @@ export default function Game() {
             <div className={BROWSE_ROW}>
               <button onClick={() => browseMine(myPlace - 1)} disabled={myPlace === 0} aria-label="antes" className={ARROW}>‹</button>
               {canListen ? (
-                <button onClick={dropHere} className="btn btn-signal">dejar aquí.</button>
+                <button onClick={() => guard(dropHere)} aria-label={`dejar ${describePlace(timeline, myPlace)}`} className="btn btn-signal"><Icon name="dejar" /> dejar.</button>
               ) : (
                 <button onClick={activePlayer.play} className="btn btn-signal">escuchar.</button>
               )}
               <button onClick={() => browseMine(myPlace + 1)} disabled={myPlace === lastPlace} aria-label="después" className={ARROW}>›</button>
             </div>
-            {gestureCue && <p className="font-label opacity-80">{gestureCue}</p>}
             {canPaySkip && (
-              <button onClick={() => { activePlayer.stop(); skipCard(true); }} className="btn btn-tone btn-small">
-                saltar · 1 ficha
+              <button onClick={() => guard(() => { activePlayer.stop(); skipCard(true); })} className="btn btn-tone btn-small">
+                <Icon name="saltar" /> saltar <TokenChange amount={-1} />
               </button>
             )}
           </>
@@ -367,17 +407,29 @@ export default function Game() {
           <button onClick={retrySync} className="btn btn-cream btn-small">¿no la escuchas? toca aquí</button>
         )}
 
-        {canSteal && (
+        {canSteal && !isPicking && (
+          <div className="grid grid-cols-2 gap-2">
+            <button onClick={() => guard(passSteal)} className="btn btn-cream"><Icon name="si" /> le creo.</button>
+            <button onClick={() => guard(() => { setDoubtedCardId(cardId); doubtSteal(); })} className="btn btn-signal"><Icon name="no" /> no le creo.</button>
+          </div>
+        )}
+
+        {isPicking && (
           <>
             <div className={BROWSE_ROW}>
               <button onClick={() => browseSteal(stealPlace - 1)} disabled={stealPlace === 0} aria-label="antes" className={ARROW}>‹</button>
-              <button onClick={() => stealCard(stealPlace)} disabled={stealSpotTaken} className="btn btn-signal">
-                {stealSpotTaken ? 'lugar tomado.' : 'robar · 1 ficha'}
+              <button
+                onClick={() => guard(() => stealCard(stealPlace))}
+                disabled={stealSpotTaken}
+                aria-label={stealSpotTaken ? undefined : `robar ${describePlace(timeline, stealPlace)}, cuesta 1 ficha`}
+                className="btn btn-signal"
+              >
+                {stealSpotTaken ? 'lugar tomado.' : <>robar. <TokenChange amount={-1} /></>}
               </button>
               <button onClick={() => browseSteal(stealPlace + 1)} disabled={stealPlace === lastPlace} aria-label="después" className={ARROW}>›</button>
             </div>
-            <button onClick={passSteal} className="btn btn-cream">no robar.</button>
-            <p className="font-label opacity-80">{stealCost}</p>
+            <p className="font-label flex items-center gap-2">tus fichas <TokenPips count={myPlayer?.tokens ?? 0} spending /></p>
+            <button onClick={() => guard(passSteal)} className="btn btn-tone btn-small">mejor no robar</button>
           </>
         )}
 
@@ -386,7 +438,7 @@ export default function Game() {
 
       <AnimatePresence>
         {card && verdict && closedRevealId !== card.id && (
-          <RevealCloseUp key={card.id} song={card} verdict={verdict} onClose={() => setClosedRevealId(card.id)}>
+          <RevealCloseUp key={card.id} song={card} verdict={verdict} place={strip} onClose={() => setClosedRevealId(card.id)}>
             {revealActions}
           </RevealCloseUp>
         )}
@@ -402,7 +454,7 @@ export default function Game() {
         onSkip={skipPregame}
       />
 
-      <HelpSheet winScore={WIN_SCORE} startingTokens={STARTING_TOKENS} maxTokens={MAX_TOKENS} stealSeconds={STEAL_WINDOW_S} />
+      <HelpSheet items={HELP.classic} />
 
       <PauseOverlay
         isPaused={room.paused}

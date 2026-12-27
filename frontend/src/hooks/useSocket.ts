@@ -19,6 +19,7 @@ export interface SocketContextValue {
   skipCard: (paid: boolean) => void;
   stealCard: (position: number) => void;
   passSteal: () => void;
+  doubtSteal: () => void;
   awardToken: () => void;
   roscoAward: (playerId: string, award: Award) => void;
   roscoSkip: () => void;

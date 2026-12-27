@@ -1,56 +1,22 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
 import { useSocket } from '../hooks/useSocket';
 import { useGameAudio } from '../hooks/useGameAudio';
+import { useTapGuard } from '../hooks/useTapGuard';
 import { GameHeader } from '../game/components/GameHeader';
 import { RoscoBoard } from '../game/components/RoscoBoard';
 import { RoscoControls } from '../game/components/RoscoControls';
 import { PauseOverlay } from '../game/components/PauseOverlay';
+import { HelpSheet } from '../game/components/HelpSheet';
+import { LastPlay } from '../game/components/LastPlay';
+import { ScoreRow } from '../game/components/ScoreRow';
 import { Vinyl } from '../game/components/Vinyl';
 import { PlayIcon } from '../game/components/VinylCrate';
 import { boardFor, firstActiveIndex, nextLetter, type RoscoOutcome } from '../utils/rosco';
 import { SIGNAL_ACCENT } from '../utils/songColor';
+import { HELP, MAX_STREAK } from '../utils/rules';
 import { cn } from '../utils/cn';
-import type { RoomPlayer } from '../types/socket';
-
-interface ShownScore {
-  score: number;
-  gain: number;
-  times: number;
-}
-
-function ScoreChip({ player, isTurn }: { player: RoomPlayer; isTurn: boolean }) {
-  const [shown, setShown] = useState<ShownScore>({ score: player.score, gain: 0, times: 0 });
-  if (player.score !== shown.score) {
-    setShown({ score: player.score, gain: player.score - shown.score, times: shown.times + 1 });
-  }
-
-  return (
-    <div
-      className={cn('relative flex items-baseline gap-2 px-3 py-2', isTurn ? 'bg-cream text-ground' : 'bg-tono-2', !player.connected && 'opacity-40')}
-    >
-      <span className="font-display truncate max-w-32" style={{ fontSize: 16, fontWeight: 700 }}>{player.name}</span>
-      <span className="font-display" style={{ fontSize: 24, fontWeight: 900, lineHeight: 1 }}>{player.score}</span>
-      <span className="font-label opacity-70">{player.score === 1 ? 'pt' : 'pts'}</span>
-      <AnimatePresence>
-        {shown.gain > 0 && (
-          <motion.span
-            key={shown.times}
-            className="absolute -top-3 right-1 bg-success text-ground px-1.5 font-display"
-            style={{ fontSize: 15, fontWeight: 900 }}
-            initial={{ opacity: 0, y: 6, scale: 0.8 }}
-            animate={{ opacity: [0, 1, 1, 0], y: [6, -4, -6, -10], scale: [0.8, 1.1, 1, 1] }}
-            transition={{ duration: 1.6, times: [0, 0.15, 0.75, 1] }}
-            aria-hidden="true"
-          >
-            +{shown.gain}
-          </motion.span>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
+import { useHelpStore } from '../store/helpStore';
 
 export default function Rosco() {
   const navigate = useNavigate();
@@ -65,6 +31,7 @@ export default function Rosco() {
     resumeGame,
   } = useSocket();
 
+  const openHelp = useHelpStore((s) => s.open);
   const isHost = !!room && room.hostId === myPlayerId;
   const board = room ? boardFor(room) : null;
   const activeIndex = board ? firstActiveIndex(board) : -1;
@@ -75,6 +42,7 @@ export default function Rosco() {
     card: activeCell?.song ?? null,
     canPlay: isHost,
   });
+  const guard = useTapGuard(letterKey);
   const autoplayedLetter = useRef<string | null>(null);
 
   useEffect(() => {
@@ -93,39 +61,45 @@ export default function Rosco() {
 
   if (!room?.rosco || !board) return null;
 
-  const { subMode } = room.rosco;
+  const { subMode, streak } = room.rosco;
   const turnPlayer = room.players[room.currentPlayerIndex];
   const correct = board.filter((c) => c.status === 'correct').length;
 
-  const judgeAndPlayNext = (outcome: RoscoOutcome, judge: () => void) => {
+  const judgeAndPlayNext = (outcome: RoscoOutcome, judge: () => void) => guard(() => {
     const next = nextLetter(room, outcome);
     judge();
     stop();
     autoplayedLetter.current = next ? `${next.playerIndex}-${next.cell.letter}` : null;
     if (next?.cell.song) playSong(next.cell.song);
-  };
+  });
 
   const canPlayDisc = isHost && !!activeCell && !isPaused;
   const togglePlay = activePlayer.isPlaying ? activePlayer.stop : activePlayer.play;
 
+  const streakDots = '●'.repeat(streak) + '○'.repeat(MAX_STREAK - streak);
   const subtitle = !activeCell
     ? 'se acabaron las letras.'
     : subMode === 'turnos'
-    ? turnPlayer?.id === myPlayerId ? 'es tu turno: responde en voz alta.' : `turno de ${turnPlayer?.name}.`
-    : 'escucha y responde en voz alta.';
+    ? turnPlayer?.id === myPlayerId ? `tu turno, en voz alta. ${streakDots}` : `turno de ${turnPlayer?.name}. ${streakDots}`
+    : 'responde en voz alta.';
 
   return (
-    <main className="relative h-dvh overflow-y-auto overscroll-contain max-w-107.5 mx-auto grid grid-cols-1 grid-rows-[auto_auto_minmax(0,1fr)_auto] bg-ground text-cream">
+    <main className="relative h-dvh overflow-y-auto overscroll-contain max-w-107.5 mx-auto grid grid-cols-1 grid-rows-[auto_auto_minmax(12rem,1fr)_auto] bg-ground text-cream">
       <GameHeader
-        title={activeCell ? `letra ${activeCell.letter}.` : 'fin.'}
+        title={activeCell ? `${/\d/.test(activeCell.letter) ? 'número' : 'letra'} ${activeCell.letter}.` : 'fin.'}
         subtitle={subtitle}
-        stats={[`${correct}/${board.length} letras`]}
+        stats={[`${correct}/${board.length}`]}
+        onHelp={openHelp}
       />
 
-      <div className="flex flex-wrap gap-2 px-5">
-        {room.players.map((p, i) => (
-          <ScoreChip key={p.id} player={p} isTurn={subMode === 'turnos' && i === room.currentPlayerIndex} />
-        ))}
+      <div className="min-w-0">
+        <ScoreRow players={room.players} turnPlayerId={subMode === 'turnos' ? turnPlayer?.id ?? null : null} />
+        {room.rosco.last && (
+          // En un celular bajo los botones del host van primero: él ya sabe la respuesta.
+          <div className={cn(isHost && '[@media(max-height:700px)]:hidden')}>
+            <LastPlay play={room.rosco.last} players={room.players} />
+          </div>
+        )}
       </div>
 
       <div className="grid min-h-48 place-items-center px-5 py-3 [container-type:size]">
@@ -165,6 +139,8 @@ export default function Rosco() {
           </p>
         )}
       </footer>
+
+      <HelpSheet items={HELP[subMode]} />
 
       <PauseOverlay
         isPaused={room.paused}

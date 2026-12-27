@@ -13,18 +13,19 @@ const VERDICT = 4;
 
 export interface RevealVerdict {
   title: string;
-  detail: string;
   scored: boolean;
 }
 
 interface RevealCloseUpProps {
   song: Song;
   verdict: RevealVerdict;
+  /** Dónde cayó el disco. */
+  place?: ReactNode;
   onClose: () => void;
   children?: ReactNode;
 }
 
-export function RevealCloseUp({ song, verdict, onClose, children }: RevealCloseUpProps) {
+export function RevealCloseUp({ song, verdict, place, onClose, children }: RevealCloseUpProps) {
   const prefersReduced = useReducedMotion() ?? false;
   const [stage, setStage] = useState(prefersReduced ? VERDICT : 0);
 
@@ -53,7 +54,7 @@ export function RevealCloseUp({ song, verdict, onClose, children }: RevealCloseU
       onClick={() => setStage(VERDICT)}
     >
       <motion.div
-        className="absolute left-1/2 top-[46%] w-[min(150vw,62dvh,44rem)] -translate-x-1/2 -translate-y-1/2"
+        className="absolute left-1/2 top-[46%] w-[min(150vw,62dvh,44rem)] [@media(max-height:700px)]:top-[36%] [@media(max-height:700px)]:w-[46dvh] -translate-x-1/2 -translate-y-1/2"
         initial={prefersReduced ? false : { scale: 0.35, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         transition={{ duration: 0.7, ease: EASE_OUT }}
@@ -105,8 +106,8 @@ export function RevealCloseUp({ song, verdict, onClose, children }: RevealCloseU
                 >
                   {verdict.title}
                 </p>
-                <p className="font-display mt-2" style={{ fontSize: 19, fontWeight: 700 }}>{verdict.detail}</p>
               </motion.div>
+              {place && <motion.div {...enter(10)}>{place}</motion.div>}
               <motion.div {...enter(8)} className="flex flex-col gap-2 mt-2" onClick={(event) => event.stopPropagation()}>
                 {children}
                 <button onClick={onClose} className="btn btn-tone btn-small">ver la caja</button>

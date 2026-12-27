@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Award, RoomPlayer, RoscoCell, RoscoSubMode } from '../../types/socket';
+import { Icon } from './Icon';
 import { cn } from '../../utils/cn';
 
 interface RoscoControlsProps {
@@ -13,21 +14,21 @@ interface RoscoControlsProps {
   onPass: () => void;
 }
 
-const TRIO = 'btn btn-success px-1 text-[17px]';
+const TRIO = 'btn btn-success px-1 gap-1.5 text-[17px]';
 
 function AwardButtons({ cell, disabled, onPick }: { cell: RoscoCell; disabled?: boolean; onPick: (award: Award) => void }) {
   if (cell.acceptTitle && cell.acceptArtist) {
     return (
       <div className="grid grid-cols-3 gap-2">
-        <button className={TRIO} disabled={disabled} onClick={() => onPick({ title: true, artist: false })}>título +1</button>
-        <button className={TRIO} disabled={disabled} onClick={() => onPick({ title: false, artist: true })}>artista +1</button>
-        <button className={TRIO} disabled={disabled} onClick={() => onPick({ title: true, artist: true })}>ambos +2</button>
+        <button className={TRIO} disabled={disabled} onClick={() => onPick({ title: true, artist: false })}><Icon name="nota" className="size-4" /> título</button>
+        <button className={TRIO} disabled={disabled} onClick={() => onPick({ title: false, artist: true })}><Icon name="persona" className="size-4" /> artista</button>
+        <button className={TRIO} disabled={disabled} onClick={() => onPick({ title: true, artist: true })}><Icon name="nota" className="size-4 max-[379px]:hidden" /><Icon name="persona" className="size-4 max-[379px]:hidden" /> los dos</button>
       </div>
     );
   }
   return (
     <button className="btn btn-success" disabled={disabled} onClick={() => onPick({ title: cell.acceptTitle, artist: cell.acceptArtist })}>
-      acierto +1
+      <Icon name="si" /> acierto
     </button>
   );
 }
@@ -39,32 +40,34 @@ export function RoscoControls({ subMode, cell, players, onAward, onSkip, onCorre
   return (
     <div className="flex flex-col gap-2">
       <button onClick={() => setAnswerShown((shown) => !shown)} className="btn btn-tone btn-small" aria-pressed={answerShown}>
-        {answerShown && cell.song ? `${cell.song.title} · ${cell.song.artist}` : 'ver respuesta'}
+        {answerShown && cell.song ? `${cell.song.title} · ${cell.song.artist}` : <><Icon name="ver" /> ver respuesta</>}
       </button>
 
       {subMode === 'turnos' ? (
         <>
           <AwardButtons cell={cell} onPick={onCorrect} />
           <div className="grid grid-cols-2 gap-2">
-            <button onClick={onWrong} className="btn btn-signal">fallo.</button>
-            <button onClick={onPass} className="btn btn-tone">pasapalabra.</button>
+            <button onClick={onWrong} className="btn btn-signal"><Icon name="no" /> fallo.</button>
+            <button onClick={onPass} className="btn btn-tone"><Icon name="saltar" /> paso.</button>
           </div>
         </>
       ) : (
         <>
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="¿quién la acertó?">
+          <p className="font-label" id="rosco-quien">1. ¿quién acertó?</p>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-labelledby="rosco-quien">
             {players.map((p) => (
               <button
                 key={p.id}
                 role="radio"
                 aria-checked={selectedPlayerId === p.id}
                 onClick={() => setSelectedPlayerId(p.id)}
-                className={cn('btn btn-small grow px-4', selectedPlayerId === p.id ? 'btn-cream' : 'btn-tone')}
+                className={cn('btn btn-small w-auto grow px-4', selectedPlayerId === p.id ? 'btn-cream' : 'btn-tone')}
               >
                 {p.name}
               </button>
             ))}
           </div>
+          <p className={cn('font-label', !selectedPlayerId && 'opacity-55')}>2. ¿qué acertó?</p>
           <AwardButtons
             cell={cell}
             disabled={!selectedPlayerId}
@@ -81,7 +84,7 @@ export function RoscoControls({ subMode, cell, players, onAward, onSkip, onCorre
             }}
             className="btn btn-tone btn-small"
           >
-            nadie · siguiente letra
+            <Icon name="saltar" /> nadie acertó
           </button>
         </>
       )}

@@ -6,6 +6,8 @@ export interface RoomPlayer {
   timeline: Song[];
   score: number;
   tokens: number;
+  /** Ya le tocó decidir un robo: su mesa vuelve a la ventana corta. */
+  knowsSteal?: boolean;
   connected: boolean;
   startingOptions: Song[];
 }
@@ -34,9 +36,22 @@ export interface RoscoCell {
   wonBy: string | null;
 }
 
+export interface RoscoPlay {
+  letter: string;
+  // null si se pasó la letra: vuelve en la siguiente vuelta y todavía es la respuesta.
+  song: Song | null;
+  status: 'correct' | 'wrong' | 'passed';
+  playerId: string | null;
+  points: number;
+}
+
 export interface RoscoState {
   subMode: RoscoSubMode;
   boards: RoscoCell[][];
+  /** Aciertos seguidos en este turno: al llegar al tope juega el siguiente. Solo en `turnos`. */
+  streak: number;
+  /** Lo último que juzgó el host: toda la mesa ve la respuesta y quién sumó. */
+  last: RoscoPlay | null;
 }
 
 export interface Award {
@@ -70,9 +85,14 @@ export interface Room {
   validationResult: boolean | null;
   steals: Steal[];
   stealDeadline: number | null;
+  stealWindowMs: number;
+  /** Quiénes ya dijeron "no le creo" en esta jugada y pueden estar eligiendo lugar. */
+  doubterIds: string[];
   stealWinnerId: string | null;
   tokenAwarded: boolean;
   rosco: RoscoState | null;
+  /** Canciones que esta mesa ya jugó en el rosco: la revancha prefiere las demás. */
+  roscoPlayed: string[];
   pregameReadyIds: string[] | null;
   paused: boolean;
 }
@@ -94,6 +114,7 @@ export interface ClientToServerEvents {
   'game:skip': (payload: { paid: boolean }) => void;
   'game:steal': (payload: { position: number }) => void;
   'game:steal:pass': () => void;
+  'game:steal:doubt': () => void;
   'game:token:award': () => void;
   'game:pause': () => void;
   'game:resume': () => void;

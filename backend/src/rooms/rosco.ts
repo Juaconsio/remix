@@ -1,4 +1,7 @@
-import type { Room, RoscoCell, RoscoSubMode, RoomPlayer } from './types.js';
+import type { Room, RoscoCell, RoscoPlay, RoscoSubMode, RoomPlayer } from './types.js';
+
+/** Con más, quien sabe mucho juega solo y la mesa espera. */
+export const MAX_STREAK = 3;
 
 export interface Award {
   title: boolean;
@@ -61,12 +64,39 @@ function settle(room: Room): void {
   if (!pending) room.status = 'finished';
 }
 
+function describePlay(room: Room, cell: RoscoCell): RoscoPlay {
+  const status = cell.status as RoscoPlay['status'];
+  const answered = room.rosco!.subMode === 'turnos' ? room.players[room.currentPlayerIndex]?.id ?? null : null;
+  return {
+    letter: cell.letter,
+    song: status === 'passed' ? null : cell.song,
+    status,
+    playerId: cell.wonBy ?? answered,
+    points: cellPoints(cell),
+  };
+}
+
+/** Las canciones que la mesa ya escuchó, incluidas las que pasó. */
+export function playedSongIds(room: Room): string[] {
+  const heard = room.rosco?.boards.flat().filter((cell) => cell.status !== 'pending') ?? [];
+  return heard.flatMap((cell) => (cell.song ? [cell.song.id] : []));
+}
+
+/** Quien reconecta llega con otro id: sin esto pierde las letras que ganó. */
+export function renamePlayer(room: Room, oldId: string, newId: string): void {
+  if (!room.rosco) return;
+  room.rosco.boards.flat().forEach((cell) => { if (cell.wonBy === oldId) cell.wonBy = newId; });
+  if (room.rosco.last?.playerId === oldId) room.rosco.last.playerId = newId;
+}
+
 function judge(room: Room, resolve: (cell: RoscoCell) => boolean): boolean {
   const board = boardFor(room, room.currentPlayerIndex);
   if (!board || room.status !== 'round_active') return false;
   const index = firstActiveIndex(board);
   if (index === -1) return false;
-  if (!resolve(board[index])) return false;
+  const cell = board[index];
+  if (!resolve(cell)) return false;
+  room.rosco!.last = describePlay(room, cell);
   settle(room);
   return true;
 }
@@ -95,7 +125,7 @@ export function skipLetter(room: Room): boolean {
 export function answerCorrect(room: Room, award: Award): boolean {
   if (room.rosco?.subMode !== 'turnos') return false;
 
-  return judge(room, (cell) => {
+  const resolved = judge(room, (cell) => {
     const guessedTitle = award.title && cell.acceptTitle;
     const guessedArtist = award.artist && cell.acceptArtist;
     if (!guessedTitle && !guessedArtist) return false;
@@ -105,6 +135,12 @@ export function answerCorrect(room: Room, award: Award): boolean {
     cell.wonBy = room.players[room.currentPlayerIndex]?.id ?? null;
     return true;
   });
+  if (!resolved || room.status === 'finished') return resolved;
+
+  room.rosco.streak += 1;
+  const board = boardFor(room, room.currentPlayerIndex);
+  if (room.rosco.streak >= MAX_STREAK || !board || boardDone(board)) passTurn(room);
+  return true;
 }
 
 export function answerWrong(room: Room): boolean {
@@ -121,13 +157,16 @@ function endTurnWith(room: Room, status: 'wrong' | 'passed'): boolean {
   const resolved = judge(room, (cell) => { cell.status = status; return true; });
   if (!resolved || room.status === 'finished') return resolved;
 
-  const next = nextPlayable(room, room.currentPlayerIndex);
-  if (next !== -1) room.currentPlayerIndex = next;
+  passTurn(room);
   return true;
 }
 
 export function releaseTurn(room: Room): void {
-  if (room.rosco?.subMode !== 'turnos') return;
+  if (room.rosco?.subMode === 'turnos') passTurn(room);
+}
+
+function passTurn(room: Room): void {
+  if (room.rosco) room.rosco.streak = 0;
   const next = nextPlayable(room, room.currentPlayerIndex);
   if (next !== -1) room.currentPlayerIndex = next;
 }

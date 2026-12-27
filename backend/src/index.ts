@@ -64,6 +64,16 @@ function broadcastRoom(room: Room, event: RoomEvent, exceptId?: string) {
   }
 }
 
+// closeSteal ignora un plazo que ya no es el vigente, así que reprogramar no cierra dos veces.
+function scheduleStealClose(room: Room) {
+  const deadline = room.stealDeadline;
+  if (deadline === null) return;
+  setTimeout(() => {
+    const closed = rm.closeSteal(room.code, deadline);
+    if (closed) broadcastRoom(closed, 'game:state');
+  }, Math.max(0, deadline - Date.now()));
+}
+
 io.on('connection', (socket) => {
   const leaveCurrentRoom = () => {
     const current = rm.getRoomByPlayer(socket.id);
@@ -163,13 +173,7 @@ io.on('connection', (socket) => {
     try {
       const updated = rm.placeCard(room.code);
       broadcastRoom(updated, 'game:state');
-      const deadline = updated.stealDeadline;
-      if (deadline !== null) {
-        setTimeout(() => {
-          const closed = rm.closeSteal(updated.code, deadline);
-          if (closed) broadcastRoom(closed, 'game:state');
-        }, rm.STEAL_WINDOW_MS);
-      }
+      scheduleStealClose(updated);
     } catch {}
   });
 
@@ -178,6 +182,16 @@ io.on('connection', (socket) => {
     if (!room) return;
     try {
       broadcastRoom(rm.stealCard(room.code, socket.id, position), 'game:state');
+    } catch {}
+  });
+
+  socket.on('game:steal:doubt', () => {
+    const room = rm.getRoomByPlayer(socket.id);
+    if (!room) return;
+    try {
+      const updated = rm.doubtSteal(room.code, socket.id);
+      broadcastRoom(updated, 'game:state');
+      scheduleStealClose(updated);
     } catch {}
   });
 
@@ -200,8 +214,8 @@ io.on('connection', (socket) => {
   socket.on('game:next', () => {
     const room = rm.getRoomByPlayer(socket.id);
     if (!room || room.status !== 'validating') return;
-    const activePlayer = room.players[room.currentPlayerIndex];
-    if (activePlayer?.id !== socket.id && room.hostId !== socket.id) return;
+    // Solo el host: si avanzara el jugador, se perdería la ficha que el host aún no le da.
+    if (room.hostId !== socket.id) return;
     try {
       const next = rm.nextTurn(room.code);
       broadcastRoom(next, 'game:state');

@@ -7,6 +7,7 @@ import { Vinyl } from '../game/components/Vinyl';
 import { SettingsTrigger } from '../game/components/SettingsTrigger';
 import { SIGNAL_ACCENT, decadeAccent } from '../utils/songColor';
 import { cn } from '../utils/cn';
+import { placeAcross } from '../utils/dropPlace';
 import type { Song } from '../types/game';
 
 const BASE_SONG: Song = {
@@ -27,9 +28,9 @@ const CRATE_SONGS: Song[] = [
 
 const DECADE_YEARS = [1965, 1975, 1985, 1995, 2005, 2015, 2025];
 const REVEAL_VERDICTS: RevealVerdict[] = [
-  { title: 'correcto.', detail: 'se queda en tu caja.', scored: true },
-  { title: 'Bea la robó.', detail: 'era de 1986. se va a su caja.', scored: true },
-  { title: 'no era ahí.', detail: 'era de 1986. se va.', scored: false },
+  { title: 'correcto.', scored: true },
+  { title: 'Bea la robó.', scored: true },
+  { title: 'no era ahí.', scored: false },
 ];
 const DISC_STATES: DiscState[] = ['esperando', 'asomado', 'mano', 'puesto', 'fuera'];
 
@@ -108,7 +109,7 @@ export default function Playground() {
               spinning={playing}
               onTap={() => setPlaying((p) => !p)}
               tapLabel={playing ? 'parar' : 'escuchar'}
-              onDrop={disc === 'mano' ? () => setDisc('puesto') : undefined}
+              onDrag={disc === 'mano' ? ({ across }) => setPlace(placeAcross(across, CRATE_SONGS.length)) : undefined}
               onArmedChange={setArmed}
             >
               <PlayIcon playing={playing} />

@@ -38,8 +38,17 @@ export function resolvedVideoId(songId: string): string | undefined {
   return cache.get(songId);
 }
 
+// videos.list rechaza la consulta completa si trae más de 50 ids.
+const VIDEOS_PER_REQUEST = 50;
+
 async function getEmbeddableIds(videoIds: string[], apiKey: string): Promise<Set<string>> {
-  if (videoIds.length === 0) return new Set();
+  const batches: string[][] = [];
+  for (let i = 0; i < videoIds.length; i += VIDEOS_PER_REQUEST) batches.push(videoIds.slice(i, i + VIDEOS_PER_REQUEST));
+  const results = await Promise.all(batches.map((batch) => getEmbeddableBatch(batch, apiKey)));
+  return new Set(results.flatMap((ids) => [...ids]));
+}
+
+async function getEmbeddableBatch(videoIds: string[], apiKey: string): Promise<Set<string>> {
   const url = new URL('https://www.googleapis.com/youtube/v3/videos');
   url.searchParams.set('part', 'status');
   url.searchParams.set('id', videoIds.join(','));
@@ -93,7 +102,7 @@ router.get('/', async (req, res) => {
   const apiKey = process.env.YOUTUBE_API_KEY;
   if (!apiKey) { res.status(500).json({ error: 'YOUTUBE_API_KEY no configurada' }); return; }
 
-  const pack = getRoscoPack(packId)?.entries.map((e) => e.song)
+  const pack = getRoscoPack(packId)?.songs
     ?? songs.filter((s) => s.packId === packId);
   if (pack.length === 0) { res.status(404).json({ error: `Pack "${packId}" no encontrado` }); return; }
 

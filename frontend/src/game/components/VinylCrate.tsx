@@ -2,6 +2,7 @@ import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerE
 import type { Song } from '../../types/game';
 import { accentStyle, decadeAccent, type Accent } from '../../utils/songColor';
 import { cn } from '../../utils/cn';
+import type { DragPoint } from '../../utils/dropPlace';
 import { Vinyl } from './Vinyl';
 
 const DEPTH_BETWEEN_SLEEVES = 30;
@@ -15,8 +16,7 @@ const SLEEVES_VISIBLE_IN_FRONT = 3;
 const OPEN_GAP = 18;
 const PIXELS_PER_SLEEVE = 44;
 const TAP_TOLERANCE = 6;
-const DISC_DROP_DISTANCE = 48;
-const DISC_SETTLE_MS = 900;
+const DISC_PICK_DISTANCE = 48;
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const smoothstep = (t: number) => t * t * (3 - 2 * t);
@@ -69,7 +69,7 @@ interface VinylCrateProps {
   opened?: boolean;
   callout?: string | null;
   title: string;
-  note?: string;
+  note?: ReactNode;
   hint?: string;
   markers?: CrateMarker[];
   accessibleName: string;
@@ -229,7 +229,8 @@ interface CrateDiscProps {
   spinning?: boolean;
   onTap?: () => void;
   tapLabel?: string;
-  onDrop?: () => void;
+  /** Mientras se arrastra: elige el lugar bajo el dedo. Soltar no confirma nada. */
+  onDrag?: (point: DragPoint) => void;
   onArmedChange?: (armed: boolean) => void;
   children: ReactNode;
 }
@@ -253,11 +254,11 @@ interface DiscOffset {
 const DISC_GROWTH = 0.7;
 const DISC_APPROACH_PX = 90;
 
-export function CrateDisc({ state, accent = null, spinning = false, onTap, tapLabel, onDrop, onArmedChange, children }: CrateDiscProps) {
+export function CrateDisc({ state, accent = null, spinning = false, onTap, tapLabel, onDrag, onArmedChange, children }: CrateDiscProps) {
   const drag = useRef<DiscDrag | null>(null);
   const draggedAway = useRef(false);
   const [offset, setOffset] = useState<DiscOffset | null>(null);
-  const draggable = !!onDrop;
+  const draggable = !!onDrag;
   const visibleOffset = offset?.state === state ? offset : null;
 
   const setArmed = (current: DiscDrag, armed: boolean) => {
@@ -280,25 +281,21 @@ export function CrateDisc({ state, accent = null, spinning = false, onTap, tapLa
     const y = event.clientY - current.y;
     if (!current.moved && Math.hypot(x, y) < TAP_TOLERANCE) return;
     current.moved = true;
-    const armed = y > DISC_DROP_DISTANCE;
+    const armed = current.armed || Math.hypot(x, y) > DISC_PICK_DISTANCE;
     setArmed(current, armed);
-    setOffset({ x, y, approach: clamp(y / (DISC_DROP_DISTANCE * 1.6), 0, 1), armed, state });
+    const crate = event.currentTarget.closest('.cv-caja')?.getBoundingClientRect();
+    if (armed && crate) onDrag?.({ x: event.clientX, y: event.clientY, across: (event.clientX - crate.left) / crate.width });
+    setOffset({ x, y, approach: clamp(y / (DISC_PICK_DISTANCE * 1.6), 0, 1), armed, state });
   };
 
-  const release = (event: PointerEvent<HTMLButtonElement>, cancelled: boolean) => {
+  const release = (event: PointerEvent<HTMLButtonElement>) => {
     const current = drag.current;
     if (!current || event.pointerId !== current.pointerId) return;
     drag.current = null;
     if (!current.moved) return;
     draggedAway.current = true;
-    const dropped = !cancelled && current.armed;
     setArmed(current, false);
-    if (!dropped) {
-      setOffset(null);
-      return;
-    }
-    onDrop?.();
-    window.setTimeout(() => setOffset(null), DISC_SETTLE_MS);
+    setOffset(null);
   };
 
   const dragStyle = visibleOffset
@@ -328,8 +325,8 @@ export function CrateDisc({ state, accent = null, spinning = false, onTap, tapLa
       onClick={handleClick}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
-      onPointerUp={(event) => release(event, false)}
-      onPointerCancel={(event) => release(event, true)}
+      onPointerUp={release}
+      onPointerCancel={release}
       disabled={!onTap && !draggable}
       aria-label={tapLabel}
       aria-hidden={state === 'esperando' || undefined}

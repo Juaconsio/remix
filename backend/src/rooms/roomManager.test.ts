@@ -172,6 +172,14 @@ describe('flipCard y selectPosition', () => {
     expect(flipped.selectedPosition).toBeNull();
   });
 
+  it('no deja sacar otra carta con una en juego', () => {
+    const room = classicRoom();
+    rm.flipCard(room.code);
+    const left = room.deck.length;
+    expect(() => rm.flipCard(room.code)).toThrow();
+    expect(room.deck).toHaveLength(left);
+  });
+
   it('no deja sacar carta con el mazo vacío', () => {
     const room = classicRoom();
     room.deck = [];
@@ -293,6 +301,40 @@ describe('robo', () => {
     expect(room.status).toBe('stealing');
     expect(room.validationResult).toBeNull();
     expect(room.stealDeadline).not.toBeNull();
+  });
+
+  it('da más tiempo hasta que todos los que pueden robar hayan visto un robo', () => {
+    const room = classicRoom(3);
+    const windows = [1, 2, 3].map(() => {
+      rm.flipCard(room.code);
+      rm.selectPosition(room.code, 0);
+      rm.placeCard(room.code, 1_000);
+      const windowMs = room.stealWindowMs;
+      expect(room.stealDeadline).toBe(1_000 + windowMs);
+      rm.closeSteal(room.code, room.stealDeadline!);
+      rm.nextTurn(room.code);
+      return windowMs;
+    });
+    // En el segundo turno aún decide por primera vez quien jugó el primero.
+    expect(windows).toEqual([rm.FIRST_STEAL_WINDOW_MS, rm.FIRST_STEAL_WINDOW_MS, rm.STEAL_WINDOW_MS]);
+  });
+
+  it('quien duda al final alcanza a elegir lugar, una sola vez', () => {
+    const room = classicRoom(3);
+    rm.flipCard(room.code);
+    rm.selectPosition(room.code, 0);
+    rm.placeCard(room.code, 0);
+    const original = room.stealDeadline!;
+    const [, first, second] = room.players;
+
+    rm.doubtSteal(room.code, first.id, 1_000);
+    expect(room.stealDeadline).toBe(original);
+
+    const late = original - 500;
+    expect(() => rm.doubtSteal(room.code, first.id, late)).toThrow();
+    rm.doubtSteal(room.code, second.id, late);
+    expect(room.stealDeadline).toBe(late + rm.STEAL_PICK_MS);
+    expect(rm.closeSteal(room.code, original)).toBeUndefined();
   });
 
   it('si nadie más tiene fichas revela de inmediato', () => {
@@ -534,6 +576,16 @@ describe('pausa', () => {
     expect(() => rm.awardToken(room.code)).toThrow();
     rm.resumeGame(room.code);
     expect(rm.nextTurn(room.code).status).toBe('setup');
+  });
+
+  it('la revancha del rosco recuerda las canciones que ya sonaron', () => {
+    const lobby = rm.createRoom(`host-${nextHost++}`, 'ana');
+    rm.updateConfig(lobby.code, { mode: 'rosco' });
+    const room = rm.startGame(lobby.code);
+    const heard = room.rosco!.boards[0][0].song!.id;
+    rm.roscoSkip(room.code);
+    expect(rm.returnToLobby(room.code).roscoPlayed).toEqual([heard]);
+    expect(rm.startGame(room.code).rosco!.last).toBeNull();
   });
 
   it('en el rosco se pausa en cualquier letra y congela las jugadas del host', () => {

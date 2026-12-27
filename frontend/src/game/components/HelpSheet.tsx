@@ -1,21 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useHelpStore } from '../../store/helpStore';
+import type { HelpItem } from '../../utils/rules';
 
-interface HelpSheetProps {
-  winScore: number;
-  startingTokens: number;
-  maxTokens: number;
-  stealSeconds: number;
-}
-
-interface HelpItem {
-  title: string;
-  text: string;
-}
-
-/** Ayuda memoria del modo classic: lo que alguien nuevo necesita para jugar un turno. */
-export function HelpSheet({ winScore, startingTokens, maxTokens, stealSeconds }: HelpSheetProps) {
+/** Ayuda memoria: las reglas completas del modo que se está jugando. */
+export function HelpSheet({ items }: { items: HelpItem[] }) {
   const { isOpen, close } = useHelpStore();
   const doneButton = useRef<HTMLButtonElement>(null);
 
@@ -33,25 +22,6 @@ export function HelpSheet({ winScore, startingTokens, maxTokens, stealSeconds }:
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [isOpen, close]);
-
-  const items: HelpItem[] = [
-    {
-      title: 'objetivo.',
-      text: `arma tu caja con discos ordenados por año. gana quien llega a ${winScore}; si se acaba el mazo antes, la partida termina ahí.`,
-    },
-    {
-      title: 'tu turno.',
-      text: 'saca un disco, escúchalo y déjalo donde crees que va por año: uno de 1982 va entre uno de 1975 y uno de 1990. si aciertas, se queda en tu caja y sumas 1. si fallas y nadie roba, se descarta.',
-    },
-    {
-      title: 'robar.',
-      text: `cuando otro deja un disco, tienes ${stealSeconds} s para pagar 1 ficha y apostar por otro lugar de su caja. si él falló, el primero que acierta se queda el disco. la ficha se gasta igual.`,
-    },
-    {
-      title: 'fichas.',
-      text: `empiezas con ${startingTokens} (máximo ${maxTokens}). ganas 1 cuando nombras título y artista y el anfitrión te la da. sirven para robar o para saltar una canción.`,
-    },
-  ];
 
   return (
     <AnimatePresence>

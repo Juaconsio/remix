@@ -1,4 +1,5 @@
 import type { Room, RoscoCell } from '../types/socket';
+import { MAX_STREAK } from './rules';
 
 export function firstActiveIndex(board: RoscoCell[]): number {
   const pending = board.findIndex((c) => c.status === 'pending');
@@ -27,16 +28,17 @@ function resolveActive(board: RoscoCell[], status: RoscoCell['status']): RoscoCe
   return board.map((cell, i) => (i === active ? { ...cell, status } : cell));
 }
 
-// Espejo de judge/endTurnWith/nextPlayable en backend/src/rooms/rosco.ts.
+// Espejo de judge/answerCorrect/endTurnWith/nextPlayable en backend/src/rooms/rosco.ts.
 export function nextLetter(room: Room, outcome: RoscoOutcome): NextLetter | null {
   if (!room.rosco) return null;
-  const { subMode, boards } = room.rosco;
+  const { subMode, boards, streak } = room.rosco;
   const current = room.currentPlayerIndex;
   const judged = subMode === 'paralelo' ? 0 : current;
   const after = boards.map((board, i) => (i === judged ? resolveActive(board, OUTCOME_STATUS[outcome]) : board));
 
   let playerIndex = current;
-  if (subMode === 'turnos' && outcome !== 'hit') {
+  const keepsTurn = outcome === 'hit' && streak + 1 < MAX_STREAK && firstActiveIndex(after[current] ?? []) !== -1;
+  if (subMode === 'turnos' && !keepsTurn) {
     const n = room.players.length;
     for (let step = 1; step <= n; step++) {
       const index = (current + step) % n;
