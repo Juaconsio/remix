@@ -19,7 +19,8 @@ export interface RoscoPack {
 // Con menos letras la partida queda muy corta: ahí se aceptan canciones ya jugadas.
 const MIN_LETTERS = 10;
 
-const LEADING_ARTICLES = ['el ', 'la ', 'los ', 'las ', 'the ', 'a ', 'an ', 'un ', 'una '];
+// Sin el "a" inglés: en español es preposición ("A Dios le pido" va en la A).
+const LEADING_ARTICLES = ['el ', 'la ', 'los ', 'las ', 'the ', 'an ', 'un ', 'una '];
 
 export function deriveLetter(title: string): string {
   let rest = title.trim().toLowerCase();

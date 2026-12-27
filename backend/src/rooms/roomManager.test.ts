@@ -172,6 +172,14 @@ describe('flipCard y selectPosition', () => {
     expect(flipped.selectedPosition).toBeNull();
   });
 
+  it('no deja sacar otra carta con una en juego', () => {
+    const room = classicRoom();
+    rm.flipCard(room.code);
+    const left = room.deck.length;
+    expect(() => rm.flipCard(room.code)).toThrow();
+    expect(room.deck).toHaveLength(left);
+  });
+
   it('no deja sacar carta con el mazo vacío', () => {
     const room = classicRoom();
     room.deck = [];
@@ -309,6 +317,24 @@ describe('robo', () => {
     });
     // En el segundo turno aún decide por primera vez quien jugó el primero.
     expect(windows).toEqual([rm.FIRST_STEAL_WINDOW_MS, rm.FIRST_STEAL_WINDOW_MS, rm.STEAL_WINDOW_MS]);
+  });
+
+  it('quien duda al final alcanza a elegir lugar, una sola vez', () => {
+    const room = classicRoom(3);
+    rm.flipCard(room.code);
+    rm.selectPosition(room.code, 0);
+    rm.placeCard(room.code, 0);
+    const original = room.stealDeadline!;
+    const [, first, second] = room.players;
+
+    rm.doubtSteal(room.code, first.id, 1_000);
+    expect(room.stealDeadline).toBe(original);
+
+    const late = original - 500;
+    expect(() => rm.doubtSteal(room.code, first.id, late)).toThrow();
+    rm.doubtSteal(room.code, second.id, late);
+    expect(room.stealDeadline).toBe(late + rm.STEAL_PICK_MS);
+    expect(rm.closeSteal(room.code, original)).toBeUndefined();
   });
 
   it('si nadie más tiene fichas revela de inmediato', () => {

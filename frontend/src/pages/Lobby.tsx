@@ -204,7 +204,7 @@ export default function Lobby() {
 
       <div className="mt-8 mb-10">
         <p className="font-label text-muted">código de sala</p>
-        <p className="font-year" style={{ fontSize: 'clamp(64px, 24vw, 96px)', lineHeight: 0.95 }}>{room.code}</p>
+        <p className="font-year" style={{ fontSize: 'clamp(64px, 24vw, 96px)', lineHeight: 0.95, letterSpacing: '0.06em' }}>{room.code}</p>
         <p className="font-display mt-1" style={{ fontSize: 19, fontWeight: 700 }}>compártelo con la mesa.</p>
         <div className="mt-5 flex items-center gap-4">
           <QRCodeSVG

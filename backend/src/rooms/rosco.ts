@@ -1,5 +1,8 @@
 import type { Room, RoscoCell, RoscoPlay, RoscoSubMode, RoomPlayer } from './types.js';
 
+/** Con más, quien sabe mucho juega solo y la mesa espera. */
+export const MAX_STREAK = 3;
+
 export interface Award {
   title: boolean;
   artist: boolean;
@@ -122,7 +125,7 @@ export function skipLetter(room: Room): boolean {
 export function answerCorrect(room: Room, award: Award): boolean {
   if (room.rosco?.subMode !== 'turnos') return false;
 
-  return judge(room, (cell) => {
+  const resolved = judge(room, (cell) => {
     const guessedTitle = award.title && cell.acceptTitle;
     const guessedArtist = award.artist && cell.acceptArtist;
     if (!guessedTitle && !guessedArtist) return false;
@@ -132,6 +135,12 @@ export function answerCorrect(room: Room, award: Award): boolean {
     cell.wonBy = room.players[room.currentPlayerIndex]?.id ?? null;
     return true;
   });
+  if (!resolved || room.status === 'finished') return resolved;
+
+  room.rosco.streak += 1;
+  const board = boardFor(room, room.currentPlayerIndex);
+  if (room.rosco.streak >= MAX_STREAK || !board || boardDone(board)) passTurn(room);
+  return true;
 }
 
 export function answerWrong(room: Room): boolean {
@@ -148,13 +157,16 @@ function endTurnWith(room: Room, status: 'wrong' | 'passed'): boolean {
   const resolved = judge(room, (cell) => { cell.status = status; return true; });
   if (!resolved || room.status === 'finished') return resolved;
 
-  const next = nextPlayable(room, room.currentPlayerIndex);
-  if (next !== -1) room.currentPlayerIndex = next;
+  passTurn(room);
   return true;
 }
 
 export function releaseTurn(room: Room): void {
-  if (room.rosco?.subMode !== 'turnos') return;
+  if (room.rosco?.subMode === 'turnos') passTurn(room);
+}
+
+function passTurn(room: Room): void {
+  if (room.rosco) room.rosco.streak = 0;
   const next = nextPlayable(room, room.currentPlayerIndex);
   if (next !== -1) room.currentPlayerIndex = next;
 }

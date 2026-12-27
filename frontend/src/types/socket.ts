@@ -48,6 +48,8 @@ export interface RoscoPlay {
 export interface RoscoState {
   subMode: RoscoSubMode;
   boards: RoscoCell[][];
+  /** Aciertos seguidos en este turno: al llegar al tope juega el siguiente. Solo en `turnos`. */
+  streak: number;
   /** Lo último que juzgó el host: toda la mesa ve la respuesta y quién sumó. */
   last: RoscoPlay | null;
 }
@@ -84,6 +86,8 @@ export interface Room {
   steals: Steal[];
   stealDeadline: number | null;
   stealWindowMs: number;
+  /** Quiénes ya dijeron "no le creo" en esta jugada y pueden estar eligiendo lugar. */
+  doubterIds: string[];
   stealWinnerId: string | null;
   tokenAwarded: boolean;
   rosco: RoscoState | null;
@@ -110,6 +114,7 @@ export interface ClientToServerEvents {
   'game:skip': (payload: { paid: boolean }) => void;
   'game:steal': (payload: { position: number }) => void;
   'game:steal:pass': () => void;
+  'game:steal:doubt': () => void;
   'game:token:award': () => void;
   'game:pause': () => void;
   'game:resume': () => void;

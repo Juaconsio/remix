@@ -11,6 +11,9 @@ export const STEAL_WINDOW_MS = 10_000;
 // Mientras alguien de la mesa no haya visto un robo, hay tiempo para leer la regla.
 export const FIRST_STEAL_WINDOW_MS = 20_000;
 
+// Quien duda en el último segundo igual alcanza a elegir dónde va el disco.
+export const STEAL_PICK_MS = 10_000;
+
 const DEV = process.env.NODE_ENV !== 'production';
 const PERSIST_FILE = join(process.cwd(), 'dev-rooms.json');
 
@@ -43,7 +46,11 @@ for (const room of rooms.values()) {
   room.tokenAwarded ??= false;
   room.paused ??= false;
   room.roscoPlayed ??= [];
-  if (room.rosco) room.rosco.last ??= null;
+  room.doubterIds ??= [];
+  if (room.rosco) {
+    room.rosco.last ??= null;
+    room.rosco.streak ??= 0;
+  }
   room.players.forEach((p) => { p.tokens ??= 0; });
   if (room.status === 'stealing') resolveRound(room);
 }
@@ -87,6 +94,7 @@ export function createRoom(hostId: string, hostName: string): Room {
     steals: [],
     stealDeadline: null,
     stealWindowMs: STEAL_WINDOW_MS,
+    doubterIds: [],
     stealWinnerId: null,
     tokenAwarded: false,
     rosco: null,
@@ -133,6 +141,7 @@ export function reconnectPlayer(code: string, playerName: string, newSocketId: s
     room.pregameReadyIds = room.pregameReadyIds.map((id) => (id === oldId ? newSocketId : id));
   }
   room.steals.forEach((s) => { if (s.playerId === oldId) s.playerId = newSocketId; });
+  room.doubterIds = room.doubterIds.map((id) => (id === oldId ? newSocketId : id));
   if (room.stealWinnerId === oldId) room.stealWinnerId = newSocketId;
   rosco.renamePlayer(room, oldId, newSocketId);
   saveRooms();
@@ -370,6 +379,7 @@ export function startGame(code: string): Room {
     room.rosco = {
       subMode,
       boards: dealBoards(pack.songs, subMode === 'paralelo' ? 1 : room.players.length, room.roscoPlayed).map(buildCells),
+      streak: 0,
       last: null,
     };
     room.deck = [];
@@ -398,6 +408,7 @@ function isChronologicallyCorrect(timeline: Room['players'][0]['timeline'], card
 export function flipCard(code: string): Room {
   const room = rooms.get(code);
   if (!room || room.deck.length === 0) throw new Error('No hay cartas');
+  if (room.status !== 'setup') throw new Error('Ya hay un disco en juego');
   assertPregameOver(room);
   assertNotPaused(room);
   const [card, ...rest] = room.deck;
@@ -414,6 +425,7 @@ function resetRound(room: Room) {
   room.validationResult = null;
   room.steals = [];
   room.stealDeadline = null;
+  room.doubterIds = [];
   room.stealWinnerId = null;
   room.tokenAwarded = false;
 }
@@ -495,6 +507,22 @@ export function stealCard(code: string, playerId: string, position: number): Roo
   player.tokens -= 1;
   room.steals.push({ playerId, position });
   closeStealIfEveryoneDecided(room);
+  saveRooms();
+  return room;
+}
+
+// Una sola vez por jugador y jugada: si no, dudar serviría para alargar el reloj sin fin.
+export function doubtSteal(code: string, playerId: string, now = Date.now()): Room {
+  const room = rooms.get(code);
+  if (!room || room.status !== 'stealing' || room.stealDeadline === null) throw new Error('No hay robo en curso');
+  const canDoubt = stealCandidates(room).some((p) => p.id === playerId) && !room.steals.some((s) => s.playerId === playerId);
+  if (!canDoubt || room.doubterIds.includes(playerId)) throw new Error('No puedes dudar ahora');
+
+  room.doubterIds.push(playerId);
+  if (room.stealDeadline - now < STEAL_PICK_MS) {
+    room.stealDeadline = now + STEAL_PICK_MS;
+    room.stealWindowMs = STEAL_PICK_MS;
+  }
   saveRooms();
   return room;
 }

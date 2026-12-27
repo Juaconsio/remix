@@ -117,6 +117,10 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     socketRef.current?.emit('game:steal:pass');
   }, []);
 
+  const doubtSteal = useCallback(() => {
+    socketRef.current?.emit('game:steal:doubt');
+  }, []);
+
   const awardToken = useCallback(() => {
     socketRef.current?.emit('game:token:award');
   }, []);
@@ -184,6 +188,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     skipCard,
     stealCard,
     passSteal,
+    doubtSteal,
     awardToken,
     roscoAward,
     roscoSkip,

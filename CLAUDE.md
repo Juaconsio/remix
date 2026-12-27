@@ -77,7 +77,8 @@ player reaches 7 or the deck runs out.
 
 After `game:place` the room goes through `stealing`: everyone else with tokens answers whether
 they believe the placement. Believing emits `game:steal:pass`; doubting is client-only until
-the player picks a place, and only `game:steal` spends the token. The window is
+the player picks a place, and only `game:steal` spends the token. `game:steal:doubt` just makes
+sure the doubter has 10 s left to pick, once per player. The window is
 `room.stealWindowMs`: 10 s, or 20 s while someone deciding has never faced a steal
 (`player.knowsSteal`).
 
@@ -109,7 +110,7 @@ track (or the pack's `/api/youtube/playlist-map`) would hand the answer to every
 `room.rosco.last` is the letter just judged, shown to everyone with its answer; a passed letter
 carries no song because it comes back.
 
-In `turnos`, a hit keeps the turn and a miss or *pasapalabra* passes it; passed letters come
+In `turnos`, a hit keeps the turn (up to `MAX_STREAK`, mirrored in `rules.ts`) and a miss or *pasapalabra* passes it; passed letters come
 back on the next lap. Disconnected players are skipped and their board no longer blocks the
 end of the game.
 

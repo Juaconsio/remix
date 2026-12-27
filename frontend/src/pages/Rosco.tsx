@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSocket } from '../hooks/useSocket';
 import { useGameAudio } from '../hooks/useGameAudio';
+import { useTapGuard } from '../hooks/useTapGuard';
 import { GameHeader } from '../game/components/GameHeader';
 import { RoscoBoard } from '../game/components/RoscoBoard';
 import { RoscoControls } from '../game/components/RoscoControls';
@@ -13,7 +14,7 @@ import { Vinyl } from '../game/components/Vinyl';
 import { PlayIcon } from '../game/components/VinylCrate';
 import { boardFor, firstActiveIndex, nextLetter, type RoscoOutcome } from '../utils/rosco';
 import { SIGNAL_ACCENT } from '../utils/songColor';
-import { HELP } from '../utils/rules';
+import { HELP, MAX_STREAK } from '../utils/rules';
 import { cn } from '../utils/cn';
 import { useHelpStore } from '../store/helpStore';
 
@@ -41,6 +42,7 @@ export default function Rosco() {
     card: activeCell?.song ?? null,
     canPlay: isHost,
   });
+  const guard = useTapGuard(letterKey);
   const autoplayedLetter = useRef<string | null>(null);
 
   useEffect(() => {
@@ -59,31 +61,32 @@ export default function Rosco() {
 
   if (!room?.rosco || !board) return null;
 
-  const { subMode } = room.rosco;
+  const { subMode, streak } = room.rosco;
   const turnPlayer = room.players[room.currentPlayerIndex];
   const correct = board.filter((c) => c.status === 'correct').length;
 
-  const judgeAndPlayNext = (outcome: RoscoOutcome, judge: () => void) => {
+  const judgeAndPlayNext = (outcome: RoscoOutcome, judge: () => void) => guard(() => {
     const next = nextLetter(room, outcome);
     judge();
     stop();
     autoplayedLetter.current = next ? `${next.playerIndex}-${next.cell.letter}` : null;
     if (next?.cell.song) playSong(next.cell.song);
-  };
+  });
 
   const canPlayDisc = isHost && !!activeCell && !isPaused;
   const togglePlay = activePlayer.isPlaying ? activePlayer.stop : activePlayer.play;
 
+  const streakDots = '●'.repeat(streak) + '○'.repeat(MAX_STREAK - streak);
   const subtitle = !activeCell
     ? 'se acabaron las letras.'
     : subMode === 'turnos'
-    ? turnPlayer?.id === myPlayerId ? 'tu turno, en voz alta.' : `turno de ${turnPlayer?.name}.`
+    ? turnPlayer?.id === myPlayerId ? `tu turno, en voz alta. ${streakDots}` : `turno de ${turnPlayer?.name}. ${streakDots}`
     : 'responde en voz alta.';
 
   return (
     <main className="relative h-dvh overflow-y-auto overscroll-contain max-w-107.5 mx-auto grid grid-cols-1 grid-rows-[auto_auto_minmax(12rem,1fr)_auto] bg-ground text-cream">
       <GameHeader
-        title={activeCell ? `letra ${activeCell.letter}.` : 'fin.'}
+        title={activeCell ? `${/\d/.test(activeCell.letter) ? 'número' : 'letra'} ${activeCell.letter}.` : 'fin.'}
         subtitle={subtitle}
         stats={[`${correct}/${board.length}`]}
         onHelp={openHelp}
@@ -137,7 +140,7 @@ export default function Rosco() {
         )}
       </footer>
 
-      <HelpSheet items={HELP.rosco} />
+      <HelpSheet items={HELP[subMode]} />
 
       <PauseOverlay
         isPaused={room.paused}

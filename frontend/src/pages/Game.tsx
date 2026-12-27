@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import { useSocket } from '../hooks/useSocket';
 import { useGameAudio } from '../hooks/useGameAudio';
+import { useTapGuard } from '../hooks/useTapGuard';
 import { GameHeader } from '../game/components/GameHeader';
 import { CrateDisc, PlayIcon, VinylCrate, type CrateMarker } from '../game/components/VinylCrate';
 import { PregameOverlay } from '../game/components/PregameOverlay';
@@ -21,14 +22,15 @@ import { correctPlace, describePlace, nearestFreePlace } from '../utils/timeline
 import { dropPlace, type DragPoint } from '../utils/dropPlace';
 import { HELP, MAX_TOKENS, STEAL_WINDOW_S, WIN_SCORE } from '../utils/rules';
 
-function useStealCountdown(isStealing: boolean, windowS: number): number {
+// El plazo solo sirve para notar que el reloj partió de nuevo: la hora del servidor puede no calzar con la del celular.
+function useStealCountdown(deadline: number | null, windowS: number): number {
   const [secondsLeft, setSecondsLeft] = useState(windowS);
   useEffect(() => {
-    if (!isStealing) return;
+    if (deadline === null) return;
     setSecondsLeft(windowS);
     const timer = setInterval(() => setSecondsLeft((s) => Math.max(0, s - 1)), 1000);
     return () => clearInterval(timer);
-  }, [isStealing, windowS]);
+  }, [deadline, windowS]);
   return secondsLeft;
 }
 
@@ -52,7 +54,7 @@ export default function Game() {
   const navigate = useNavigate();
   const {
     room, myPlayerId, flipCard, selectPosition, placeCard, skipCard, nextTurn, confirmPregame, skipPregame,
-    stealCard, passSteal, awardToken, resumeGame,
+    stealCard, passSteal, doubtSteal, awardToken, resumeGame,
   } = useSocket();
   const isActivePlayer = room?.players[room.currentPlayerIndex]?.id === myPlayerId;
   const {
@@ -70,7 +72,7 @@ export default function Game() {
 
   const isStealing = room?.status === 'stealing';
   const stealWindowS = room ? room.stealWindowMs / 1000 : STEAL_WINDOW_S;
-  const secondsLeft = useStealCountdown(isStealing, stealWindowS);
+  const secondsLeft = useStealCountdown(room?.stealDeadline ?? null, stealWindowS);
   const [browse, setBrowse] = useState<Browse | null>(null);
   const [stealBrowse, setStealBrowse] = useState<Browse | null>(null);
   const [closedRevealId, setClosedRevealId] = useState<string | null>(null);
@@ -79,6 +81,11 @@ export default function Game() {
   const [doubtedCardId, setDoubtedCardId] = useState<string | null>(null);
   const seenTips = useHelpStore((s) => s.seenTips);
   const openHelp = useHelpStore((s) => s.open);
+
+  const guard = useTapGuard([
+    room?.status, room?.currentCard?.id, room?.tokenAwarded, hasListened, doubtedCardId,
+    !!displayError, missingYouTubeVideo,
+  ].join());
 
   useEffect(() => {
     if (!room) { navigate('/'); return; }
@@ -194,9 +201,9 @@ export default function Game() {
   const verdict: RevealVerdict | null = !isRevealed || !card
     ? null
     : room.validationResult
-    ? { title: 'correcto.', scored: true }
+    ? { title: isActivePlayer ? 'correcto.' : `${currentPlayer.name} acertó.`, scored: true }
     : stealWinnerName
-    ? { title: `${stealWinnerName} la robó.`, scored: true }
+    ? { title: room.stealWinnerId === myPlayerId ? 'la robaste.' : `${stealWinnerName} la robó.`, scored: true }
     : { title: 'no era ahí.', scored: false };
 
   const placeText = verdict
@@ -234,21 +241,24 @@ export default function Game() {
     ...(room.tokenAwarded ? [{ playerId: currentPlayer.id, name: isActivePlayer ? 'tú' : currentPlayer.name, amount: 1 as const }] : []),
   ];
 
+  const asksForToken = isHost && !room.tokenAwarded && currentPlayer.tokens < MAX_TOKENS;
+
   const revealActions = isRevealed && (
     <>
       <TokenMoves moves={tokenMoves} />
-      {isHost && !room.tokenAwarded && currentPlayer.tokens < MAX_TOKENS && (
-        <button onClick={awardToken} className="btn btn-cream btn-small">
-          <span className="flex min-w-0 gap-[0.3em]">
-            {isActivePlayer ? 'dije' : <><span className="truncate">{currentPlayer.name}</span> dijo</>}
-            <span className="shrink-0">título y artista</span>
-          </span>
-          <TokenChange amount={1} />
-        </button>
+      {asksForToken && (
+        <>
+          <p className="font-display" style={{ fontSize: 18, lineHeight: 1.15 }}>
+            {isActivePlayer ? '¿dijiste título y artista?' : `¿${currentPlayer.name} dijo título y artista?`}
+          </p>
+          <button onClick={() => guard(awardToken)} className="btn btn-cream btn-small">
+            <Icon name="si" /> sí <TokenChange amount={1} />
+          </button>
+        </>
       )}
       {isHost ? (
-        <button onClick={nextTurn} className="btn btn-signal">
-          {isLastTurn ? 'ver resultados.' : 'siguiente.'}
+        <button onClick={() => guard(nextTurn)} className="btn btn-signal">
+          {asksForToken && 'no, '}{isLastTurn ? 'ver resultados.' : 'siguiente.'}
         </button>
       ) : (
         <p className="font-label opacity-60">esperando a {nameOf(room.hostId) ?? 'el host'}…</p>
@@ -331,7 +341,7 @@ export default function Game() {
         ) : room.status === 'setup' ? (
           <CrateDisc
             state={canDraw ? 'asomado' : 'esperando'}
-            onTap={canDraw ? drawAndPlay : undefined}
+            onTap={canDraw ? () => guard(drawAndPlay) : undefined}
             tapLabel="sacar disco"
           >
             ¿?
@@ -367,11 +377,11 @@ export default function Game() {
         {turnStep !== null && !(canControlDisc && canListen) && <StepTrack steps={turnSteps} current={turnStep} />}
 
         {canDraw && (
-          <button onClick={drawAndPlay} className="btn btn-signal">sacar disco.</button>
+          <button onClick={() => guard(drawAndPlay)} className="btn btn-signal">sacar disco.</button>
         )}
 
         {isChoosing && (missingYouTubeVideo || !!displayError) && (
-          <button onClick={() => skipCard(false)} className="btn btn-cream">saltar canción.</button>
+          <button onClick={() => guard(() => skipCard(false))} className="btn btn-cream">saltar canción.</button>
         )}
 
         {canControlDisc && (
@@ -379,14 +389,14 @@ export default function Game() {
             <div className={BROWSE_ROW}>
               <button onClick={() => browseMine(myPlace - 1)} disabled={myPlace === 0} aria-label="antes" className={ARROW}>‹</button>
               {canListen ? (
-                <button onClick={dropHere} aria-label={`dejar ${describePlace(timeline, myPlace)}`} className="btn btn-signal"><Icon name="dejar" /> dejar.</button>
+                <button onClick={() => guard(dropHere)} aria-label={`dejar ${describePlace(timeline, myPlace)}`} className="btn btn-signal"><Icon name="dejar" /> dejar.</button>
               ) : (
                 <button onClick={activePlayer.play} className="btn btn-signal">escuchar.</button>
               )}
               <button onClick={() => browseMine(myPlace + 1)} disabled={myPlace === lastPlace} aria-label="después" className={ARROW}>›</button>
             </div>
             {canPaySkip && (
-              <button onClick={() => { activePlayer.stop(); skipCard(true); }} className="btn btn-tone btn-small">
+              <button onClick={() => guard(() => { activePlayer.stop(); skipCard(true); })} className="btn btn-tone btn-small">
                 <Icon name="saltar" /> saltar <TokenChange amount={-1} />
               </button>
             )}
@@ -399,8 +409,8 @@ export default function Game() {
 
         {canSteal && !isPicking && (
           <div className="grid grid-cols-2 gap-2">
-            <button onClick={passSteal} className="btn btn-cream"><Icon name="si" /> le creo.</button>
-            <button onClick={() => setDoubtedCardId(cardId)} className="btn btn-signal"><Icon name="no" /> no le creo.</button>
+            <button onClick={() => guard(passSteal)} className="btn btn-cream"><Icon name="si" /> le creo.</button>
+            <button onClick={() => guard(() => { setDoubtedCardId(cardId); doubtSteal(); })} className="btn btn-signal"><Icon name="no" /> no le creo.</button>
           </div>
         )}
 
@@ -409,7 +419,7 @@ export default function Game() {
             <div className={BROWSE_ROW}>
               <button onClick={() => browseSteal(stealPlace - 1)} disabled={stealPlace === 0} aria-label="antes" className={ARROW}>‹</button>
               <button
-                onClick={() => stealCard(stealPlace)}
+                onClick={() => guard(() => stealCard(stealPlace))}
                 disabled={stealSpotTaken}
                 aria-label={stealSpotTaken ? undefined : `robar ${describePlace(timeline, stealPlace)}, cuesta 1 ficha`}
                 className="btn btn-signal"
@@ -419,7 +429,7 @@ export default function Game() {
               <button onClick={() => browseSteal(stealPlace + 1)} disabled={stealPlace === lastPlace} aria-label="después" className={ARROW}>›</button>
             </div>
             <p className="font-label flex items-center gap-2">tus fichas <TokenPips count={myPlayer?.tokens ?? 0} spending /></p>
-            <button onClick={passSteal} className="btn btn-tone btn-small">mejor no robar</button>
+            <button onClick={() => guard(passSteal)} className="btn btn-tone btn-small">mejor no robar</button>
           </>
         )}
 

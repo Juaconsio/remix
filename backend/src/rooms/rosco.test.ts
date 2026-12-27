@@ -70,11 +70,13 @@ function room(subMode: 'paralelo' | 'turnos', packEntries: RoscoEntry[], names =
     steals: [],
     stealDeadline: null,
     stealWindowMs: 10_000,
+    doubterIds: [],
     stealWinnerId: null,
     tokenAwarded: false,
     rosco: {
       subMode,
       boards: subMode === 'paralelo' ? [buildCells(packEntries)] : players.map(() => buildCells(packEntries)),
+      streak: 0,
       last: null,
     },
     roscoPlayed: [],
@@ -87,6 +89,10 @@ describe('deriveLetter', () => {
   it('ignora el artículo inicial', () => {
     expect(deriveLetter('La Bamba')).toBe('B');
     expect(deriveLetter('The Wall')).toBe('W');
+  });
+
+  it('no confunde la preposición "a" con un artículo', () => {
+    expect(deriveLetter('A Dios le pido')).toBe('A');
   });
 
   it('quita acentos pero conserva la Ñ', () => {
@@ -208,6 +214,27 @@ describe('modo por turnos', () => {
     expect(r.currentPlayerIndex).toBe(0);
 
     answerWrong(r);
+    expect(r.currentPlayerIndex).toBe(1);
+  });
+
+  it('tras 3 aciertos seguidos juega el siguiente, y la racha parte de cero', () => {
+    const r = room('turnos', entries('Alfa', 'Beta', 'Ceta', 'Delta', 'Eco'));
+    const hit = () => answerCorrect(r, { title: true, artist: false });
+    hit(); hit();
+    expect(r.currentPlayerIndex).toBe(0);
+    hit();
+    expect(r).toMatchObject({ currentPlayerIndex: 1, rosco: { streak: 0 } });
+  });
+
+  it('quien queda solo sigue jugando aunque llegue al tope', () => {
+    const r = room('turnos', entries('Alfa', 'Beta', 'Ceta', 'Delta'), ['ana']);
+    for (let i = 0; i < 4; i++) answerCorrect(r, { title: true, artist: false });
+    expect(r.status).toBe('finished');
+  });
+
+  it('quien completa su rosco cede el turno', () => {
+    const r = room('turnos', entries('Alfa'));
+    answerCorrect(r, { title: true, artist: false });
     expect(r.currentPlayerIndex).toBe(1);
   });
 
