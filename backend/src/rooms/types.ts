@@ -10,6 +10,8 @@ export interface RoomPlayer {
   /** Ya le tocó decidir un robo: su mesa vuelve a la ventana corta. */
   knowsSteal?: boolean;
   connected: boolean;
+  /** Juega sin celular propio: el host lo agrega y marca sus puntos. Solo en rosco. */
+  isLocal?: boolean;
   startingOptions: Song[];
 }
 

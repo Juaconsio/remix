@@ -114,6 +114,11 @@ In `turnos`, a hit keeps the turn (up to `MAX_STREAK`, mirrored in `rules.ts`) a
 back on the next lap. Disconnected players are skipped and their board no longer blocks the
 end of the game.
 
+The host can add players without a phone from the lobby (`room:player:add`, `RoomPlayer.isLocal`):
+rosco only, since classic needs a device per player. A local player is never host and does not keep
+a room alive. When the last device drops, `holdForLastDevice()` freezes the room for 5 minutes so
+a locked screen does not end the game.
+
 ### Pregame
 
 `game:start` opens the pregame in classic only: `pregameReadyIds` collects whoever emits

@@ -1,10 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useSocket } from '../hooks/useSocket';
 import type { MusicProvider } from '../types/game';
-import type { AudioOutput, GameMode, RoomConfig, RoscoSubMode } from '../types/socket';
+import type { AudioOutput, GameMode, RoomConfig, RoomPlayer, RoscoSubMode } from '../types/socket';
+import { Icon } from '../game/components/Icon';
 import { SettingsTrigger } from '../game/components/SettingsTrigger';
 import { SUMMARY } from '../utils/rules';
 import { cn } from '../utils/cn';
@@ -177,9 +178,49 @@ function GuestBriefing({ config }: { config: RoomConfig }) {
   );
 }
 
+const MAX_PLAYERS = 8;
+
+function AddLocalPlayer({ players, onAdd }: { players: RoomPlayer[]; onAdd: (name: string) => void }) {
+  const [name, setName] = useState('');
+  const trimmed = name.trim();
+  const isTaken = players.some((p) => p.name.trim().toLowerCase() === trimmed.toLowerCase());
+
+  if (players.length >= MAX_PLAYERS) return null;
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!trimmed || isTaken) return;
+    onAdd(trimmed);
+    setName('');
+  };
+
+  return (
+    <form onSubmit={submit} className="mt-1">
+      <div className="flex gap-1">
+        <input
+          type="text"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="alguien sin celular"
+          aria-label="nombre de quien juega sin celular"
+          maxLength={20}
+          autoComplete="off"
+          autoCapitalize="words"
+          enterKeyHint="done"
+          className="input-cut min-w-0 flex-1"
+        />
+        <button type="submit" disabled={!trimmed || isTaken} aria-label="agregar jugador" className="btn btn-ink w-15 shrink-0 px-0">
+          <Icon name="mas" />
+        </button>
+      </div>
+      {isTaken && trimmed && <p className="font-label text-error mt-2">ese nombre ya está en la mesa.</p>}
+    </form>
+  );
+}
+
 export default function Lobby() {
   const navigate   = useNavigate();
-  const { room, myPlayerId, updateConfig, startGame } = useSocket();
+  const { room, myPlayerId, updateConfig, addLocalPlayer, removeLocalPlayer, startGame } = useSocket();
 
   const isHost = room?.hostId === myPlayerId;
 
@@ -196,7 +237,9 @@ export default function Lobby() {
   if (!room) return null;
 
   // El rosco se puede jugar a solas; el clásico necesita a alguien que robe.
-  const canStart = room.config.mode === 'rosco' || room.players.length >= 2;
+  const isRosco = room.config.mode === 'rosco';
+  const hasLocals = room.players.some((p) => p.isLocal);
+  const canStart = isRosco || (room.players.length >= 2 && !hasLocals);
 
   return (
     <main className="flex flex-col px-5 pt-4 max-w-107.5 mx-auto bg-bg text-ink min-h-dvh">
@@ -242,10 +285,21 @@ export default function Lobby() {
                 <span className="flex-1 font-display truncate" style={{ fontSize: 20 }}>{p.name}</span>
                 {!p.connected && <span className="font-label">sin conexión</span>}
                 {p.id === room.hostId && <span className="font-label px-2 py-1 bg-signal text-ground">host</span>}
+                {p.isLocal && isHost && (
+                  <button onClick={() => removeLocalPlayer(p.id)} aria-label={`quitar a ${p.name}`} className="grid place-items-center size-11 -mr-3 cursor-pointer">
+                    <Icon name="no" className="size-4" />
+                  </button>
+                )}
               </li>
             );
           })}
         </ul>
+        {isHost && isRosco && <AddLocalPlayer players={room.players} onAdd={addLocalPlayer} />}
+        {isHost && !isRosco && (
+          <p className={cn('font-label mt-3', hasLocals ? 'text-error' : 'text-muted')}>
+            {hasLocals ? 'el clásico pide un celular por persona.' : '¿un solo celular? elijan rosco musical.'}
+          </p>
+        )}
       </section>
 
       {isHost ? (
@@ -253,7 +307,7 @@ export default function Lobby() {
           <HostSettings config={room.config} updateConfig={updateConfig} />
           <div className="sticky bottom-0 mt-auto -mx-5 px-5 pt-3 pb-safe bg-bg">
             <button onClick={startGame} disabled={!canStart} className="btn btn-signal">
-              {canStart ? 'empezar partida.' : 'espera más jugadores.'}
+              {canStart ? 'empezar partida.' : hasLocals ? 'faltan celulares.' : 'espera más jugadores.'}
             </button>
           </div>
         </>

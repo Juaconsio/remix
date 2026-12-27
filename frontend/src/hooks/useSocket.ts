@@ -11,6 +11,8 @@ export interface SocketContextValue {
   joinRoom: (code: string, playerName: string) => void;
   leaveRoom: () => void;
   updateConfig: (config: Partial<RoomConfig>) => void;
+  addLocalPlayer: (playerName: string) => void;
+  removeLocalPlayer: (playerId: string) => void;
   startGame: () => void;
   flipCard: () => void;
   selectPosition: (position: number | null) => void;

@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import type { Room, RoomConfig, RoomPlayer } from './types.js';
 import type { Song } from '../types.js';
 import { allSongs as songs } from '../songs.js';
@@ -59,6 +60,9 @@ for (const room of rooms.values()) {
 // nunca se alcanza y las partidas terminaban por agotamiento; 7 es alcanzable.
 const WIN_SCORE = 7;
 
+const MAX_PLAYERS = 8;
+const MAX_NAME_LENGTH = 20;
+
 const STARTING_TOKENS = 2;
 const MAX_TOKENS = 5;
 
@@ -115,23 +119,47 @@ export function joinRoom(code: string, playerId: string, playerName: string): Ro
   const room = rooms.get(code);
   if (!room) throw new Error('Sala no encontrada');
   if (room.status !== 'lobby') throw new Error('La partida ya ha comenzado');
-  if (room.players.length >= 8) throw new Error('La sala está llena');
   if (room.players.find((p) => p.id === playerId)) return room; // reconexión
-  const taken = playerName.trim().toLowerCase();
-  if (room.players.some((p) => p.name.trim().toLowerCase() === taken)) {
-    throw new Error('Ya hay un jugador con ese nombre en la sala');
-  }
-  room.players.push(newPlayer(playerId, playerName));
+  seat(room, newPlayer(playerId, playerName));
   saveRooms();
   return room;
 }
+
+function seat(room: Room, player: RoomPlayer) {
+  if (room.players.length >= MAX_PLAYERS) throw new Error('La sala está llena');
+  const taken = player.name.trim().toLowerCase();
+  if (room.players.some((p) => p.name.trim().toLowerCase() === taken)) {
+    throw new Error('Ya hay un jugador con ese nombre en la sala');
+  }
+  room.players.push(player);
+}
+
+export function addLocalPlayer(code: string, playerName: string): Room {
+  const room = rooms.get(code);
+  if (!room || room.status !== 'lobby') throw new Error('Solo se agregan jugadores en el lobby');
+  const name = playerName.trim().slice(0, MAX_NAME_LENGTH);
+  if (!name) throw new Error('Falta el nombre');
+  seat(room, { ...newPlayer(`local-${randomUUID()}`, name), isLocal: true });
+  saveRooms();
+  return room;
+}
+
+export function removeLocalPlayer(code: string, playerId: string): Room {
+  const room = rooms.get(code);
+  if (!room || room.status !== 'lobby') throw new Error('Solo se quitan jugadores en el lobby');
+  room.players = room.players.filter((p) => !(p.isLocal && p.id === playerId));
+  saveRooms();
+  return room;
+}
+
+const hasDevice = (player: RoomPlayer) => player.connected && !player.isLocal;
 
 // Reconecta un jugador existente con un nuevo socketId (por nombre). Reattacha
 // el id, lo marca conectado y conserva su timeline/puntaje.
 export function reconnectPlayer(code: string, playerName: string, newSocketId: string): Room {
   const room = rooms.get(code);
   if (!room) throw new Error('Sala no encontrada');
-  const player = room.players.find((p) => p.name === playerName);
+  const player = room.players.find((p) => p.name === playerName && !p.isLocal);
   if (!player) throw new Error('Jugador no encontrado en la sala');
   const oldId = player.id;
   player.id = newSocketId;
@@ -207,7 +235,7 @@ export function returnToLobby(code: string): Room {
   if (!room) throw new Error('Sala no encontrada');
   room.players = room.players
     .filter((p) => p.connected)
-    .map((p) => newPlayer(p.id, p.name));
+    .map((p) => ({ ...newPlayer(p.id, p.name), isLocal: p.isLocal }));
   room.status = 'lobby';
   room.deck = [];
   room.currentPlayerIndex = 0;
@@ -219,6 +247,31 @@ export function returnToLobby(code: string): Room {
   room.paused = false;
   saveRooms();
   return room;
+}
+
+/**
+ * Si se corta el último celular (pantalla bloqueada, recarga) la sala queda como está para que
+ * vuelva: con un solo celular en la mesa no hay nadie más que la sostenga.
+ */
+export function holdForLastDevice(playerId: string): Room | undefined {
+  const room = getRoomByPlayer(playerId);
+  if (!room || room.players.some((p) => hasDevice(p) && p.id !== playerId)) return;
+  const player = room.players.find((p) => p.id === playerId);
+  if (player) player.connected = false;
+  saveRooms();
+  return room;
+}
+
+/** Vence la espera de holdForLastDevice. Devuelve la sala solo si sigue viva y cambió de host. */
+export function endHold(code: string): Room | undefined {
+  const room = rooms.get(code);
+  if (!room) return;
+  const devices = room.players.filter(hasDevice);
+  if (devices.length === 0) rooms.delete(code);
+  else if (devices.some((p) => p.id === room.hostId)) return;
+  else room.hostId = devices[0].id;
+  saveRooms();
+  return rooms.get(code);
 }
 
 export function removePlayer(playerId: string): Room | undefined {
@@ -234,8 +287,8 @@ export function removePlayer(playerId: string): Room | undefined {
     if (!player) return room;
     player.connected = false;
 
-    // Si todos quedan desconectados, la sala se limpia.
-    if (room.players.every((p) => !p.connected)) {
+    // Sin ningún celular en la mesa, la sala se limpia.
+    if (!room.players.some(hasDevice)) {
       rooms.delete(room.code);
       saveRooms();
       return undefined;
@@ -243,7 +296,7 @@ export function removePlayer(playerId: string): Room | undefined {
 
     // Si el host cae, el host pasa al primer jugador conectado.
     if (room.hostId === playerId) {
-      const nextHost = room.players.find((p) => p.connected);
+      const nextHost = room.players.find(hasDevice);
       if (nextHost) room.hostId = nextHost.id;
     }
 
@@ -265,10 +318,11 @@ export function removePlayer(playerId: string): Room | undefined {
 
   // En lobby/finished sí borramos al jugador de la lista.
   room.players = room.players.filter((p) => p.id !== playerId);
-  if (room.hostId === playerId && room.players.length > 0) {
-    room.hostId = room.players[0].id;
+  const devices = room.players.filter((p) => !p.isLocal);
+  if (room.hostId === playerId && devices.length > 0) {
+    room.hostId = devices[0].id;
   }
-  if (room.players.length === 0) {
+  if (devices.length === 0) {
     rooms.delete(room.code);
     saveRooms();
     return undefined;
@@ -365,6 +419,9 @@ export function skipPregame(code: string): Room {
 export function startGame(code: string): Room {
   const room = rooms.get(code);
   if (!room) throw new Error('Sala no encontrada');
+  if (room.config.mode === 'classic' && room.players.some((p) => p.isLocal)) {
+    throw new Error('El clásico necesita un celular por persona');
+  }
   room.pregameReadyIds = room.config.mode === 'classic' ? [] : null;
   room.players.forEach((p) => { p.timeline = []; p.score = 0; p.tokens = STARTING_TOKENS; p.startingOptions = []; });
   room.currentPlayerIndex = 0;

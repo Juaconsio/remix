@@ -85,6 +85,14 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     socketRef.current?.emit('room:config', config);
   }, []);
 
+  const addLocalPlayer = useCallback((playerName: string) => {
+    socketRef.current?.emit('room:player:add', { playerName });
+  }, []);
+
+  const removeLocalPlayer = useCallback((playerId: string) => {
+    socketRef.current?.emit('room:player:remove', { playerId });
+  }, []);
+
   const startGame = useCallback(() => {
     socketRef.current?.emit('game:start');
   }, []);
@@ -176,6 +184,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     joinRoom,
     leaveRoom,
     updateConfig,
+    addLocalPlayer,
+    removeLocalPlayer,
     startGame,
     flipCard,
     selectPosition,

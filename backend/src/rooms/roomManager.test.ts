@@ -161,6 +161,83 @@ describe('removePlayer', () => {
   });
 });
 
+describe('jugadores sin celular', () => {
+  function oneDeviceRoom() {
+    const room = rm.createRoom(`host-${nextHost++}`, 'ana');
+    rm.updateConfig(room.code, { mode: 'rosco', roscoSubMode: 'turnos' });
+    rm.addLocalPlayer(room.code, ' bea ');
+    rm.addLocalPlayer(room.code, 'caro');
+    return room;
+  }
+
+  it('juegan el rosco, cada uno con su tablero, y siguen en la revancha', () => {
+    const room = oneDeviceRoom();
+    rm.startGame(room.code);
+    expect(room.rosco!.boards).toHaveLength(3);
+    rm.returnToLobby(room.code);
+    expect(room.players.map((p) => [p.name, !!p.isLocal])).toEqual([['ana', false], ['bea', true], ['caro', true]]);
+  });
+
+  it('no repiten nombre, no pasan de 8 y solo se quita a quien no tiene celular', () => {
+    const room = oneDeviceRoom();
+    expect(() => rm.addLocalPlayer(room.code, 'BEA')).toThrow();
+    expect(() => rm.addLocalPlayer(room.code, '  ')).toThrow();
+    rm.removeLocalPlayer(room.code, room.players[1].id);
+    rm.removeLocalPlayer(room.code, room.hostId);
+    expect(room.players.map((p) => p.name)).toEqual(['ana', 'caro']);
+    for (let i = room.players.length; i < 8; i++) rm.addLocalPlayer(room.code, `j${i}`);
+    expect(() => rm.addLocalPlayer(room.code, 'nueve')).toThrow();
+  });
+
+  it('el clásico no parte con ellos y nadie entra con su nombre', () => {
+    const room = oneDeviceRoom();
+    expect(() => rm.reconnectPlayer(room.code, 'bea', 'intruso')).toThrow();
+    rm.updateConfig(room.code, { mode: 'classic' });
+    expect(() => rm.startGame(room.code)).toThrow();
+    expect(room.status).toBe('lobby');
+  });
+
+  it('nunca quedan de host ni sostienen la sala', () => {
+    const room = oneDeviceRoom();
+    rm.joinRoom(room.code, 'p-dani', 'dani');
+    rm.removePlayer(room.hostId);
+    expect(room.hostId).toBe('p-dani');
+    rm.startGame(room.code);
+    expect(rm.removePlayer('p-dani')).toBeUndefined();
+    expect(rm.getRoom(room.code)).toBeUndefined();
+  });
+
+  it('si se corta el único celular la partida espera y él vuelve como host', () => {
+    const room = oneDeviceRoom();
+    rm.startGame(room.code);
+    expect(rm.holdForLastDevice(room.hostId)).toBe(room);
+    expect(room).toMatchObject({ status: 'round_active', currentPlayerIndex: 0 });
+    rm.reconnectPlayer(room.code, 'ana', 'ana-de-vuelta');
+    expect(room.hostId).toBe('ana-de-vuelta');
+    expect(rm.endHold(room.code)).toBeUndefined();
+    expect(rm.getRoom(room.code)).toBe(room);
+  });
+
+  it('si nadie vuelve la sala se borra, y si entró otro celular queda de host', () => {
+    const gone = oneDeviceRoom();
+    rm.holdForLastDevice(gone.hostId);
+    rm.endHold(gone.code);
+    expect(rm.getRoom(gone.code)).toBeUndefined();
+
+    const room = oneDeviceRoom();
+    rm.holdForLastDevice(room.hostId);
+    rm.joinRoom(room.code, 'p-eli', 'eli');
+    expect(rm.endHold(room.code)?.hostId).toBe('p-eli');
+  });
+
+  it('con otro celular en la mesa no hay espera', () => {
+    const room = oneDeviceRoom();
+    rm.joinRoom(room.code, 'p-fer', 'fer');
+    expect(rm.holdForLastDevice(room.hostId)).toBeUndefined();
+    expect(room.players[0].connected).toBe(true);
+  });
+});
+
 describe('flipCard y selectPosition', () => {
   it('sacar carta toma la primera del mazo y abre la ronda', () => {
     const room = classicRoom();

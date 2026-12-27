@@ -74,6 +74,18 @@ function scheduleStealClose(room: Room) {
   }, Math.max(0, deadline - Date.now()));
 }
 
+const HOLD_MS = 5 * 60_000;
+const holds = new Map<string, NodeJS.Timeout>();
+
+function scheduleHoldEnd(code: string) {
+  clearTimeout(holds.get(code));
+  holds.set(code, setTimeout(() => {
+    holds.delete(code);
+    const room = rm.endHold(code);
+    if (room) broadcastRoom(room, 'room:updated');
+  }, HOLD_MS));
+}
+
 io.on('connection', (socket) => {
   const leaveCurrentRoom = () => {
     const current = rm.getRoomByPlayer(socket.id);
@@ -130,6 +142,22 @@ io.on('connection', (socket) => {
     try {
       const updated = rm.updateConfig(room.code, config);
       broadcastRoom(updated, 'room:updated');
+    } catch {}
+  });
+
+  socket.on('room:player:add', ({ playerName }: { playerName: string }) => {
+    const room = rm.getRoomByPlayer(socket.id);
+    if (!room || room.hostId !== socket.id) return;
+    try {
+      broadcastRoom(rm.addLocalPlayer(room.code, playerName), 'room:updated');
+    } catch {}
+  });
+
+  socket.on('room:player:remove', ({ playerId }: { playerId: string }) => {
+    const room = rm.getRoomByPlayer(socket.id);
+    if (!room || room.hostId !== socket.id) return;
+    try {
+      broadcastRoom(rm.removeLocalPlayer(room.code, playerId), 'room:updated');
     } catch {}
   });
 
@@ -314,7 +342,11 @@ io.on('connection', (socket) => {
 
   socket.on('rosco:pass', () => onRoscoAction(rm.roscoPass));
 
-  socket.on('disconnect', leaveCurrentRoom);
+  socket.on('disconnect', () => {
+    const held = rm.holdForLastDevice(socket.id);
+    if (held) scheduleHoldEnd(held.code);
+    else leaveCurrentRoom();
+  });
 });
 
 const PORT = process.env.PORT ?? 4000;

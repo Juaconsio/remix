@@ -9,6 +9,8 @@ export interface RoomPlayer {
   /** Ya le tocó decidir un robo: su mesa vuelve a la ventana corta. */
   knowsSteal?: boolean;
   connected: boolean;
+  /** Juega sin celular propio: el host lo agrega y marca sus puntos. Solo en rosco. */
+  isLocal?: boolean;
   startingOptions: Song[];
 }
 
@@ -103,6 +105,8 @@ export interface ClientToServerEvents {
   'room:join': (payload: { code: string; playerName: string }) => void;
   'room:rejoin': (payload: { code: string; playerName: string }) => void;
   'room:config': (payload: Partial<RoomConfig>) => void;
+  'room:player:add': (payload: { playerName: string }) => void;
+  'room:player:remove': (payload: { playerId: string }) => void;
   'game:start': () => void;
   'game:flip': () => void;
   'game:select': (payload: { position: number | null }) => void;
